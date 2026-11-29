@@ -51,6 +51,7 @@ export function textEntries(store) {
   }
   for (const d of w.days) {
     for (const [k, t] of [['health', '건강'], ['thanks', '감사'], ['study', '공부']]) add('daily', d.date, d[k], { label: t, update: field(d, k) });
+    if (d.allergy?.memo) add('daily', d.date, d.allergy.memo, { label: '알러지', update: field(d.allergy, 'memo') });
   }
   for (const t of w.tasks) add('task', t.created, t.text, { done: !!t.doneDate, due: t.due || '', id: t.id, update: field(t, 'text') });
   // 업무 결과·진행 메모 (완료 날짜 기준)

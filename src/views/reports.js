@@ -8,6 +8,8 @@ import { activityRows, ACTIVITY_HEAD, activityRowCells, spanOf, KINDS } from '..
 import { xlsxBlob } from '../lib/xlsx.js';
 import { openContest } from './contests.js';
 import { mentionInline } from './mentions.js';
+import { aggregate, allergySummary } from '../lib/body.js';
+import { bodyMap } from './bodymap.js';
 
 const TABS = [['calendar', '캘린더'], ['attendance', '학생출결'], ['lessons', '수업일지'], ['counsel', '상담일지'], ['records', '학급요록'], ['trips', '출장'], ['tasks', '업무일지'], ['reflect', '하루 돌아보기'], ['activities', '학생 활동'], ['range', '기간지정 다운로드']];
 
@@ -272,6 +274,30 @@ function reflectChart(rows, start, end) {
   return svg;
 }
 
+/** 알러지: 칠한 자리를 겹친 그림(진할수록 자주) + 시간대·요일·약·부위 순위 */
+function allergyReport(app, rows, st) {
+  const list = rows.filter((r) => r.allergy);
+  if (!list.length) return null;
+  const a = aggregate(list);
+  const span = Math.max(1, Math.round((Date.parse(st.end) - Date.parse(st.start)) / 86400000) + 1);
+  const bar = (label, n, max, title) => h('div.al-bar', { title },
+    h('span.al-bar-label', label), h('span.al-bar-track', h('span.al-bar-fill', { style: { width: `${max ? (n / max) * 100 : 0}%` } })), h('span.al-bar-n', `${n}`));
+  const tmax = Math.max(...a.times.values());
+  const wmax = Math.max(...a.weekdays);
+  return h('div.allergy-report',
+    h('h3', '알러지'),
+    h('p', h('strong', `${a.days}일 발생`), h('span.muted', ` (기간 ${span}일 중) · 약 먹은 날 ${a.med}일${a.levelAvg ? ` · 평균 정도 ${a.levelAvg.toFixed(1)}/5` : ''}`)),
+    h('div.allergy-report-grid',
+      h('div',
+        h('div.bodymaps', h('div', bodyMap('front', { heat: a.front, label: '앞면 겹친 자리' })), h('div', bodyMap('back', { heat: a.back, label: '뒷면 겹친 자리' }))),
+        h('p.muted.small', { style: { textAlign: 'center' } }, '여러 날 칠한 자리를 겹쳤어요. 진할수록 자주 난 곳')),
+      h('div.allergy-stats',
+        h('div.al-sec', h('div.reflect-title', '자주 난 부위 (일수)'),
+          a.parts.length ? a.parts.slice(0, 8).map(([n, c]) => bar(n, c, a.parts[0][1])) : h('p.muted.small', '칠한 자리가 없어요')),
+        h('div.al-sec', h('div.reflect-title', '시간대'), [...a.times].map(([t, n]) => bar(t, n, tmax))),
+        h('div.al-sec', h('div.reflect-title', '요일'), WEEKDAYS.map((w, i) => bar(w, a.weekdays[i], wmax))))));
+}
+
 function reflect(app) {
   const { store } = app;
   if (!app.reflectRange) {
@@ -281,7 +307,7 @@ function reflect(app) {
   const st = app.reflectRange;
   const wrap = h('div');
   const list = () => store.work.days
-    .filter((d) => d.date >= st.start && d.date <= st.end && (d.body || d.mind || d.health || d.thanks || d.study))
+    .filter((d) => d.date >= st.start && d.date <= st.end && (d.body || d.mind || d.health || d.thanks || d.study || d.allergy))
     .sort((a, b) => a.date.localeCompare(b.date));
   const avg = (rows, k) => { const v = rows.map((r) => r[k]).filter(Boolean); return v.length ? (v.reduce((a, b) => a + b, 0) / v.length).toFixed(1) : '-'; };
   const stars = (n) => (n ? '★'.repeat(n) + '☆'.repeat(5 - n) : '');
@@ -292,12 +318,13 @@ function reflect(app) {
       h('p', h('strong', `기록 ${rows.length}일`), h('span.muted', ` · 평균 몸 ${avg(rows, 'body')} · 마음 ${avg(rows, 'mind')} · 공부한 날 ${studyDays}일`)),
       h('div.reflect-legend', h('span.lg.body', '몸'), h('span.lg.mind', '마음')),
       reflectChart(rows, st.start, st.end),
+      allergyReport(app, rows, st),
       rows.length ? h('div.records-wrap', h('table.grid.reflect-table',
         h('thead', h('tr', h('th', { style: { width: '10em' } }, '날짜'), h('th', { style: { width: '6.5em' } }, '몸'), h('th', { style: { width: '6.5em' } }, '마음'), h('th', '건강'), h('th', '감사한 일'), h('th', '공부한 것'))),
         h('tbody', [...rows].reverse().map((r) => h('tr',
           h('td', h('button.link', { onclick: () => goto(app, r.date) }, koDate(r.date))),
           h('td.stars-cell', stars(r.body)), h('td.stars-cell', stars(r.mind)),
-          h('td.pre', r.health || ''), h('td.pre', r.thanks || ''), h('td.pre', r.study || ''))))))
+          h('td.pre', [r.health, r.allergy ? `알러지: ${allergySummary(r.allergy) || '있음'}` : ''].filter(Boolean).join('\n')), h('td.pre', r.thanks || ''), h('td.pre', r.study || ''))))))
         : h('p.muted', '이 기간에 기록이 없습니다. 교사수첩 오른쪽 [하루 돌아보기]에서 별점과 메모를 남겨 보세요.'));
   };
   draw();

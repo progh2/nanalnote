@@ -11,6 +11,7 @@
 //   {학년도}학년도/대회·활동.md    ## 대회 이름 / - 종류·주최·기간·링크·파일 / ### 개요 / ### 일정 표 / ### 참가 표
 //   {학년도}학년도/일지/YYYY-MM-DD.md   하루치 수업일지·학생출결·상담일지
 
+import { encodeCells, decodeCells, partsOf } from './body.js';
 import { splitParagraphs } from './counsel.js';
 import { buildIndex, labelOf, newUid, sortStudents, logToText, textToLog, leavingToText, textToLeaving, flagsToText, textToFlags } from './students.js';
 import { normPerson, sortPeople, mentionedStudentUids, KINDS } from './people.js';
@@ -333,13 +334,27 @@ export function serialize(year, input) {
     }
     if (day?.note) out.push('## 노트', '', escBlock(day.note), '');
     // 하루 돌아보기: "몸: ★★★★☆ (4/5)" · 건강·감사·공부는 ### 아래 글
-    if (day && (day.body || day.mind || day.health || day.thanks || day.study)) {
+    if (day && (day.body || day.mind || day.health || day.thanks || day.study || day.allergy)) {
       out.push('## 하루 돌아보기', '');
       const stars = (n) => `${'★'.repeat(n)}${'☆'.repeat(5 - n)} (${n}/5)`;
       if (day.body) out.push(`- 몸: ${stars(day.body)}`);
       if (day.mind) out.push(`- 마음: ${stars(day.mind)}`);
       if (day.body || day.mind) out.push('');
       for (const [k, t] of REFLECT) if (day[k]) out.push(`### ${t}`, escBlock(day[k]), '');
+      // 알러지: 부위 이름은 읽기용, 칸(r줄:칸)이 실제 칠한 자리
+      const a = day.allergy;
+      if (a) {
+        out.push('### 알러지');
+        const f = partsOf('front', a.front), b = partsOf('back', a.back);
+        if (f.length || b.length) out.push(`- 부위: ${[f.length ? `앞 ${f.join(', ')}` : '', b.length ? `뒤 ${b.join(', ')}` : ''].filter(Boolean).join(' / ')}`);
+        if (a.level) out.push(`- 정도: ${a.level}/5`);
+        if (a.times?.length) out.push(`- 시간대: ${a.times.join(', ')}`);
+        if (a.med || a.medNote) out.push(`- 약: ${a.med ? '먹음' : '안 먹음'}${a.medNote ? ` · ${oneLine(a.medNote)}` : ''}`);
+        if (a.memo) out.push(`- 메모: ${oneLine(a.memo)}`);
+        if (a.front?.length) out.push(`- 앞 칸: ${encodeCells(a.front)}`);
+        if (a.back?.length) out.push(`- 뒤 칸: ${encodeCells(a.back)}`);
+        out.push('');
+      }
     }
     out.push('## 상담일지', '');
     if (counsel.length) out.push(counsel.map((c) => escBlock(c.text)).join('\n\n'), '');
@@ -712,6 +727,22 @@ export function parse(year, files, makeId) {
           if (n) reflect[m[1] === '몸' ? 'body' : 'mind'] = n;
         }
         for (const ss of sections(sec.lines.join('\n'), 3).slice(1)) {
+          if (ss.title === '알러지') {
+            const a = { front: [], back: [], times: [] };
+            for (const line of ss.lines) {
+              const m = line.match(/^\s*[-*]\s*([^:]+?)\s*:\s*(.*)$/);
+              if (!m) continue;
+              const [, key, val] = m;
+              if (key === '정도') { const n = Number(val.match(/\d/)?.[0]); if (n) a.level = Math.min(5, n); }
+              else if (key === '시간대') a.times = val.split(/\s*[,·]\s*/).filter(Boolean);
+              else if (key === '약') { const [yn, ...note] = val.split(/\s*·\s*/); if (yn.trim() === '먹음') a.med = true; if (note.length) a.medNote = fromOneLine(note.join(' · ')); }
+              else if (key === '메모') a.memo = fromOneLine(val);
+              else if (key === '앞 칸') a.front = decodeCells(val);
+              else if (key === '뒤 칸') a.back = decodeCells(val);
+            }
+            reflect.allergy = a;
+            continue;
+          }
           const k = REFLECT.find(([, t]) => t === ss.title)?.[0];
           const text = unescBlock(trimBlank(ss.lines).join('\n'));
           if (k && text) reflect[k] = text;

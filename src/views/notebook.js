@@ -18,6 +18,8 @@ import { dayEvents } from '../lib/contests.js';
 import { openContest } from './contests.js';
 import { seoulWeather, weatherText } from '../lib/weather.js';
 import { quoteOf } from '../lib/quotes.js';
+import { TIMES, partsOf } from '../lib/body.js';
+import { bodyMap } from './bodymap.js';
 
 /** textarea 높이 자동 조절 */
 export function autoGrow(el) {
@@ -671,8 +673,72 @@ function reflectCard(app, date) {
       h('div.star-rows', starPicker(app, date, 'body', '몸'), starPicker(app, date, 'mind', '마음')),
       autoGrow(h('textarea.reflect-text', { rows: 1, value: store.day(date)?.health || '', placeholder: '오늘 몸 상태, 운동, 잠, 먹은 것…', 'aria-label': '건강 메모', 'data-keep': 'rf-health',
         oninput: (e) => store.setDayField(date, 'health', e.target.value.trim() ? e.target.value : '') }))),
+    allergyBox(app, date),
     box('thanks', '감사한 일', '오늘 고마웠던 일·사람'),
     box('study', '공부한 것', '오늘 배우고 익힌 것 (예: 자격증 2장, 문제 30개)'));
+}
+
+// 알러지: 몸 앞·뒤 그림에 난 자리를 칠하고, 정도·시간대·약 먹은 것을 적는다
+const BRUSH_KEY = 'sn:allergyBrush';
+function allergyBox(app, date) {
+  const { store } = app;
+  const get = () => store.day(date)?.allergy;
+  const save = (a) => store.setDayField(date, 'allergy', a);
+  const wrap = h('div.reflect-item.allergy');
+  const draw = () => {
+    const a = get();
+    const toggle = h('label.check', h('input', { type: 'checkbox', checked: !!a, onchange: async (e) => {
+      if (e.target.checked) save({ front: [], back: [], times: [] });
+      else {
+        const cur = get();
+        if (cur && (cur.front?.length || cur.back?.length || cur.memo || cur.medNote) && !(await confirmDialog('알러지 기록 지우기', '오늘 알러지 기록(칠한 자리·메모)을 지울까요?', '지우기'))) { e.target.checked = true; return; }
+        save('');
+      }
+      draw();
+    } }), ' 오늘 알러지가 났어요');
+    if (!a) { fill(wrap, h('div.allergy-head', h('div.reflect-title', '알러지'), toggle)); return; }
+    let brush = Number(localStorage.getItem(BRUSH_KEY) ?? 1);
+    const where = h('span.muted.small.allergy-where');
+    const sets = { front: new Set(a.front || []), back: new Set(a.back || []) };
+    const showWhere = () => {
+      const f = partsOf('front', [...sets.front]), b = partsOf('back', [...sets.back]);
+      where.textContent = f.length || b.length ? [f.length ? `앞: ${f.join(', ')}` : '', b.length ? `뒤: ${b.join(', ')}` : ''].filter(Boolean).join(' · ') : '그림에서 난 자리를 손가락이나 마우스로 문질러 칠하세요 (칠한 곳을 다시 문지르면 지워져요)';
+    };
+    const changed = () => { const cur = get(); cur.front = [...sets.front].sort((x, y) => x - y); cur.back = [...sets.back].sort((x, y) => x - y); save(cur); showWhere(); };
+    const maps = ['front', 'back'].map((v) => bodyMap(v, { cells: sets[v], onChange: changed, brush: () => brush }));
+    const brushBtns = [[0, '가는 붓'], [1, '보통 붓'], [2, '굵은 붓']].map(([v, l]) => h(`button.small${brush === v ? '.active-size' : ''}`, { type: 'button', onclick: (e) => {
+      brush = v; localStorage.setItem(BRUSH_KEY, String(v));
+      e.target.parentElement.querySelectorAll('button').forEach((b) => b.classList.remove('active-size')); e.target.classList.add('active-size');
+    } }, l));
+    const clearBtn = h('button.small', { type: 'button', onclick: () => { sets.front.clear(); sets.back.clear(); maps.forEach((m) => m.redraw()); changed(); } }, '칠 모두 지우기');
+    const level = h('span.stars', { role: 'radiogroup', 'aria-label': '알러지 정도' });
+    const paintLevel = () => level.querySelectorAll('button').forEach((b, i) => { const v = get()?.level || 0; b.textContent = i < v ? '★' : '☆'; b.classList.toggle('on', i < v); });
+    for (let i = 1; i <= 5; i++) level.append(h('button.star', { type: 'button', 'aria-label': `알러지 정도 ${i}`, title: `정도 ${i} (1 약함 ~ 5 심함)`, onclick: () => { const cur = get(); if (cur.level === i) delete cur.level; else cur.level = i; save(cur); paintLevel(); } }));
+    paintLevel();
+    const times = h('div.allergy-times', TIMES.map(([t, hint]) => h(`button.chip-btn${(a.times || []).includes(t) ? '.active' : ''}`, { type: 'button', title: hint, onclick: (e) => {
+      const cur = get(); const set = new Set(cur.times || []);
+      if (set.has(t)) set.delete(t); else set.add(t);
+      cur.times = TIMES.map(([x]) => x).filter((x) => set.has(x)); save(cur);
+      e.currentTarget.classList.toggle('active', set.has(t));
+    } }, t)));
+    const medNote = h('input.allergy-med-note', { value: a.medNote || '', placeholder: '약 이름·먹은 시각 (예: 세티리진 1정 21시)', 'aria-label': '알러지약 메모', 'data-keep': 'allergy-med',
+      oninput: (e) => { const cur = get(); if (e.target.value.trim()) cur.medNote = e.target.value; else delete cur.medNote; save(cur); } });
+    const med = h('label.check', h('input', { type: 'checkbox', checked: !!a.med, onchange: (e) => { const cur = get(); if (e.target.checked) cur.med = true; else delete cur.med; save(cur); } }), ' 알러지약 먹음');
+    const memo = h('input', { value: a.memo || '', placeholder: '메모 (먹은 음식, 원인 짐작 등)', 'aria-label': '알러지 메모', 'data-keep': 'allergy-memo',
+      oninput: (e) => { const cur = get(); if (e.target.value.trim()) cur.memo = e.target.value; else delete cur.memo; save(cur); } });
+    showWhere();
+    fill(wrap,
+      h('div.allergy-head', h('div.reflect-title', '알러지'), toggle),
+      h('div.bodymaps', ...maps.map((m) => h('div', m))),
+      where,
+      h('div.row.allergy-tools', ...brushBtns, clearBtn),
+      h('div.allergy-line', h('span.star-label', '정도'), level),
+      h('div.allergy-line', h('span.star-label', '시간대'), times),
+      h('div.allergy-line', med, medNote),
+      memo);
+  };
+  draw();
+  return wrap;
 }
 
 // ----- 오늘의 노트: 쓰기 ↔ 보기, --- 로 주제 나누기, 간단한 마크다운 -----

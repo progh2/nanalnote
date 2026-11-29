@@ -929,3 +929,31 @@ table.lessons tr.drop-on td { background: var(--highlight) !important; }
 .reflect-legend .lg.body::before { background: var(--primary); }
 .reflect-legend .lg.mind::before { background: #f5a623; }
 .reflect-table .stars-cell { color: #f5a623; white-space: nowrap; letter-spacing: -1px; }
+/* 몸 그림 (알러지 자리) */
+.bodymap { width: 100%; max-width: 170px; height: auto; display: block; user-select: none; -webkit-user-select: none; }
+.bodymap.editable { touch-action: none; cursor: crosshair; }
+.bodymap .bm-outline .o { fill: var(--border); stroke: var(--border); stroke-width: 2.2; }
+.bodymap .bm-fill .f { fill: var(--surface-2); }
+.bodymap .on { fill: #e5484d; fill-opacity: .72; }
+.bodymap .heat { fill: #e5484d; }
+.bodymap .bm-label { font-size: 9px; fill: var(--muted); font-weight: 700; }
+.bodymap .bm-side { font-size: 5.5px; fill: var(--muted); }
+.bodymaps { display: flex; gap: 10px; justify-content: center; }
+.bodymaps > div { flex: 1 1 0; max-width: 170px; }
+.allergy-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.allergy-head .check { font-size: calc(13px * var(--fs, 1)); }
+.allergy-where { display: block; text-align: center; }
+.allergy-tools { justify-content: center; margin: 2px 0; gap: 6px; }
+.allergy-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.allergy-times { display: flex; flex-wrap: wrap; gap: 4px; }
+.allergy-med-note { flex: 1 1 10em; min-width: 0; }
+.allergy-report { margin: 6px 0 16px; padding-top: 10px; border-top: 1px solid var(--border); }
+.allergy-report h3 { margin: 0 0 4px; font-size: calc(15px * var(--fs, 1)); }
+.allergy-report-grid { display: grid; grid-template-columns: minmax(220px, 360px) 1fr; gap: 18px; align-items: start; }
+@media (max-width: 640px) { .allergy-report-grid { grid-template-columns: 1fr; } }
+.allergy-stats { display: flex; flex-direction: column; gap: 12px; }
+.al-bar { display: grid; grid-template-columns: 9em 1fr 2.5em; align-items: center; gap: 8px; font-size: calc(12.5px * var(--fs, 1)); margin: 2px 0; }
+.al-bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.al-bar-track { height: 8px; background: var(--surface-2); border-radius: 4px; overflow: hidden; }
+.al-bar-fill { display: block; height: 100%; background: #e5484d; border-radius: 4px; }
+.al-bar-n { text-align: right; color: var(--muted); }

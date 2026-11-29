@@ -3,6 +3,7 @@
 //   {t:'title'|'h'|'p'|'ml'|'small', text, bold?, color?} · {t:'table', headers, rows, widths(%)} · {t:'break'}
 import { koDate, fmtDateTime, weekdayOf } from './util.js';
 import { dayRows, fmtRange } from './bell.js';
+import { allergySummary } from './body.js';
 
 const FORMAT_KEY = 'sn:exportFormat';
 export const FORMATS = { hwpx: '한글', docx: 'Word' };
@@ -76,10 +77,11 @@ function dayBlocks(store, date, specials, { mode = 'single', includeIncomplete =
   if (note) { out.push(heading('노트')); out.push(multiline(note)); }
 
   const day = store.day(date);
-  if (day && (day.body || day.mind || day.health || day.thanks || day.study)) {
+  if (day && (day.body || day.mind || day.health || day.thanks || day.study || day.allergy)) {
     const stars = (n) => (n ? `${'★'.repeat(n)}${'☆'.repeat(5 - n)}` : '-');
     out.push(heading('하루 돌아보기'));
     out.push(table(['몸', '마음', '건강', '감사한 일', '공부한 것'], [[stars(day.body), stars(day.mind), day.health || '', day.thanks || '', day.study || '']], [12, 12, 24, 26, 26]));
+    if (day.allergy) out.push(p(`알러지: ${allergySummary(day.allergy) || '있음'}`));
   }
 
   const counsel = store.counselText(date);

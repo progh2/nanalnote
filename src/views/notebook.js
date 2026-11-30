@@ -19,6 +19,7 @@ import { openContest } from './contests.js';
 import { seoulWeather, weatherText } from '../lib/weather.js';
 import { quoteOf } from '../lib/quotes.js';
 import { TIMES, partsOf } from '../lib/body.js';
+import { healthSummary } from '../lib/shealth.js';
 import { bodyMap } from './bodymap.js';
 
 /** textarea 높이 자동 조절 */
@@ -670,6 +671,7 @@ function reflectCard(app, date) {
   return card('하루 돌아보기', null,
     h('div.reflect-item',
       h('div.reflect-title', '건강'),
+      store.healthOn(date) ? h('div.muted.small.shealth-line', { title: '삼성헬스에서 불러온 값' }, `⌚ ${healthSummary(store.healthOn(date))}`) : null,
       h('div.star-rows', starPicker(app, date, 'body', '몸'), starPicker(app, date, 'mind', '마음')),
       autoGrow(h('textarea.reflect-text', { rows: 1, value: store.day(date)?.health || '', placeholder: '오늘 몸 상태, 운동, 잠, 먹은 것…', 'aria-label': '건강 메모', 'data-keep': 'rf-health',
         oninput: (e) => store.setDayField(date, 'health', e.target.value.trim() ? e.target.value : '') }))),

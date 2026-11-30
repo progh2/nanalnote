@@ -8,7 +8,7 @@ import { bellOf, periodList, periodLabel } from './lib/bell.js';
 import { normPerson, sortPeople, mentionedStudentUids, setCohortBase } from './lib/people.js';
 import { tagEntries, tagCounts } from './lib/tags.js';
 
-export const COLLECTIONS = ['settings', 'students', 'schedule', 'days', 'lessons', 'tasks', 'attendance', 'counsel', 'records', 'trips', 'notes', 'docs', 'people', 'tagcards', 'contests', 'relations'];
+export const COLLECTIONS = ['settings', 'students', 'schedule', 'days', 'lessons', 'tasks', 'attendance', 'counsel', 'records', 'trips', 'notes', 'docs', 'people', 'tagcards', 'contests', 'relations', 'health'];
 
 export const DEFAULT_SETTINGS = {
   teacherInfo: '',
@@ -221,6 +221,21 @@ export class Store {
     if (text) d.note = text; else delete d.note;
     this.markDirty();
   }
+
+  /** 삼성헬스에서 읽은 날짜별 값 합치기 (같은 날짜는 새 값으로 덮어씀) → 바뀐 날 수 */
+  mergeHealth(rows) {
+    let n = 0;
+    for (const r of rows) {
+      let x = this.work.health.find((y) => y.date === r.date);
+      if (!x) { x = { id: newId(), date: r.date }; this.work.health.push(x); }
+      const before = JSON.stringify(x);
+      Object.assign(x, r);
+      if (JSON.stringify(x) !== before) n++;
+    }
+    if (n) this.markDirty();
+    return n;
+  }
+  healthOn(date) { return this.work.health.find((x) => x.date === date); }
 
   /** 하루 돌아보기: health(건강 메모) · body/mind(1~5 별점) · thanks(감사) · study(공부) */
   setDayField(date, key, value) {

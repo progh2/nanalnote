@@ -125,6 +125,23 @@ export class FolderBackend {
   }
 
   // ---------- 파일 (사진, 학사일정 자료) ----------
+  /** 자료 폴더의 삼성헬스 폴더 CSV 목록 (맨 위 + 한 단계 아래 폴더, jsons·files 는 건너뜀) */
+  async listHealthFiles(base = '/삼성헬스') {
+    const { readDir } = await this.fs();
+    const root = await this.abs(base);
+    const list = async (dir) => { try { return await readDir(dir); } catch { return []; } };
+    const top = await list(root);
+    const files = [];
+    const add = (dir, arr) => { for (const e of arr) if (!e.isDirectory && /\.csv$/i.test(e.name)) files.push({ name: e.name, path: `${dir}/${e.name}` }); };
+    add(root, top);
+    for (const d of top.filter((e) => e.isDirectory && !/^(jsons|files)$/i.test(e.name))) add(`${root}/${d.name}`, await list(`${root}/${d.name}`));
+    return files;
+  }
+  async readHealthFile(f) {
+    const { readFile } = await this.fs();
+    return new TextDecoder().decode(await readFile(f.path));
+  }
+
   async putFile(year, folder, name, blob) {
     const { writeFile, mkdir } = await this.fs();
     const dir = await this.abs(`${yearDir(year)}/${folder}`);

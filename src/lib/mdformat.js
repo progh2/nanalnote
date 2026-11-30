@@ -16,11 +16,11 @@ import { splitParagraphs } from './counsel.js';
 import { buildIndex, labelOf, newUid, sortStudents, logToText, textToLog, leavingToText, textToLeaving, flagsToText, textToFlags } from './students.js';
 import { normPerson, sortPeople, mentionedStudentUids, KINDS } from './people.js';
 import { ttCell, ttIsEmpty, courseOf } from '../store.js';
-import { koDate } from './util.js';
+import { koDate, pad } from './util.js';
 import { bellOf, rawBell, periodLabel, parsePeriodLabel, fmtRange, EVENING_BASE } from './bell.js';
 
 export const yearDir = (year) => `/${year}학년도`;
-export const FILES = { settings: '설정.md', students: '학생명단.md', schedule: '학사일정.md', tasks: '업무일지.md', records: '학급요록.md', notes: '포스트잇.md', docs: '학사일정자료.md', people: '사람·기관.md', tagcards: '태그.md', contests: '대회·활동.md', relations: '관계.md' };
+export const FILES = { settings: '설정.md', students: '학생명단.md', schedule: '학사일정.md', tasks: '업무일지.md', records: '학급요록.md', notes: '포스트잇.md', docs: '학사일정자료.md', people: '사람·기관.md', tagcards: '태그.md', contests: '대회·활동.md', relations: '관계.md', health: '건강기록.md' };
 /** 하루 돌아보기 글 칸 [필드, 제목] */
 export const REFLECT = [['health', '건강'], ['thanks', '감사'], ['study', '공부']];
 const DAY_COLS = new Set(['days', 'lessons', 'attendance', 'counsel', 'trips']);
@@ -116,7 +116,7 @@ const trimBlank = (lines) => {
 
 // ---------- 직렬화 ----------
 export function serialize(year, input) {
-  const data = { settings: [], students: [], schedule: [], days: [], lessons: [], tasks: [], attendance: [], counsel: [], records: [], trips: [], notes: [], docs: [], people: [], tagcards: [], contests: [], relations: [], ...input };
+  const data = { settings: [], students: [], schedule: [], days: [], lessons: [], tasks: [], attendance: [], counsel: [], records: [], trips: [], notes: [], docs: [], people: [], tagcards: [], contests: [], relations: [], health: [], ...input };
   const files = new Map();
   const dir = yearDir(year);
   const header = (t) => `# ${t} (${year}학년도)\n\n> 나날노트가 관리하는 파일입니다. 형식을 지키면 직접 고쳐도 됩니다.\n`;
@@ -227,6 +227,14 @@ export function serialize(year, input) {
     };
     files.set(`${dir}/${FILES.relations}`, [header('관계'), '> "사람 은 상대 의 관계" 로 읽습니다 (예: 정다온 은 20101 김민준 의 아버지). ID 는 지우지 마세요.', '',
       table(['사람', '관계', '상대', '메모', '사람 ID', '상대 ID'], data.relations.map((r) => [who(r.a), r.kind, who(r.b), r.memo || '', r.a, r.b])), ''].join('\n'));
+  }
+
+  // 건강기록 (삼성헬스에서 불러온 값, 날짜별 한 줄)
+  if (data.health.length) {
+    const hmm = (m) => (m ? `${Math.floor(m / 60)}:${pad(m % 60)}` : '');
+    files.set(`${dir}/${FILES.health}`, [header('건강기록'), '> 삼성헬스 "개인 데이터 다운로드" 에서 불러온 값입니다. 수면은 깬 날 기준(시:분), 운동은 분.', '',
+      table(['날짜', '수면', '잠든 시각', '깬 시각', '수면 점수', '걸음', '운동(분)', '스트레스', '체중(kg)'],
+        [...data.health].sort((a, b) => a.date.localeCompare(b.date)).map((x) => [x.date, hmm(x.sleep), x.bed || '', x.wake || '', x.sleepScore ?? '', x.steps ?? '', x.exercise ?? '', x.stress ?? '', x.weight ?? ''])), ''].join('\n'));
   }
 
   // 대회·활동
@@ -375,7 +383,7 @@ export function parse(year, files, makeId) {
     for (const [p, t] of files) if (p.toLowerCase() === `${dir}/${name}`.toLowerCase()) return t;
     return null;
   };
-  const data = { settings: [], students: [], schedule: [], days: [], lessons: [], tasks: [], attendance: [], counsel: [], records: [], trips: [], notes: [], docs: [], people: [], tagcards: [], contests: [], relations: [] };
+  const data = { settings: [], students: [], schedule: [], days: [], lessons: [], tasks: [], attendance: [], counsel: [], records: [], trips: [], notes: [], docs: [], people: [], tagcards: [], contests: [], relations: [], health: [] };
 
   // 포스트잇
   const nt = get(FILES.notes);
@@ -414,6 +422,21 @@ export function parse(year, files, makeId) {
       const ref = (id, label) => ((id || '').trim() || (label ? `name:${label.trim()}` : ''));
       const a = ref(r['사람 ID'], r['사람']), b = ref(r['상대 ID'], r['상대']);
       if (a && b) data.relations.push({ id: makeId(), a, b, kind, ...((r['메모'] || '').trim() ? { memo: r['메모'].trim() } : {}) });
+    }
+  }
+
+  // 건강기록
+  const hl = get(FILES.health);
+  if (hl != null) {
+    const n = (v) => { const t = String(v ?? '').trim(); return t === '' || Number.isNaN(Number(t)) ? undefined : Number(t); };
+    for (const r of parseTableObjects(hl.split('\n'))) {
+      const date = (r['날짜'] || '').trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+      const sm = String(r['수면'] || '').match(/^(\d+):(\d{2})$/);
+      const x = { id: makeId(), date, sleep: sm ? Number(sm[1]) * 60 + Number(sm[2]) : undefined, bed: (r['잠든 시각'] || '').trim() || undefined, wake: (r['깬 시각'] || '').trim() || undefined,
+        sleepScore: n(r['수면 점수']), steps: n(r['걸음']), exercise: n(r['운동(분)']), stress: n(r['스트레스']), weight: n(r['체중(kg)']) };
+      for (const k of Object.keys(x)) if (x[k] === undefined) delete x[k];
+      data.health.push(x);
     }
   }
 

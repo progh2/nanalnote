@@ -165,6 +165,28 @@ export class DropboxBackend {
     return out.filter((x) => x['.tag'] === 'file' && /\.md$/i.test(x.name));
   }
 
+  /** 앱 폴더의 삼성헬스 폴더 CSV 목록 (맨 위 + 한 단계 아래 폴더, jsons·files 는 건너뜀) → [{ name, path }] */
+  async listHealthFiles(base = '/삼성헬스') {
+    const list = async (path) => {
+      const out = [];
+      try {
+        let r = await this.rpc('files/list_folder', { path, recursive: false, limit: 2000 });
+        out.push(...r.entries);
+        while (r.has_more) { r = await this.rpc('files/list_folder/continue', { cursor: r.cursor }); out.push(...r.entries); }
+      } catch (e) {
+        if (e.status === 409) return [];
+        throw e;
+      }
+      return out;
+    };
+    const top = await list(base);
+    const csv = (arr) => arr.filter((x) => x['.tag'] === 'file' && /\.csv$/i.test(x.name)).map((x) => ({ name: x.name, path: x.path_lower || x.path_display }));
+    const files = csv(top);
+    for (const d of top.filter((x) => x['.tag'] === 'folder' && !/^(jsons|files)$/i.test(x.name))) files.push(...csv(await list(d.path_lower || d.path_display)));
+    return files;
+  }
+  readHealthFile(f) { return this.download(f.path); }
+
   async download(path) {
     const res = await fetch(`${CONTENT}/files/download`, {
       method: 'POST',

@@ -18,6 +18,7 @@ import { renderTags } from './views/tags.js';
 import { renderPeople } from './views/people.js';
 import { openSearch } from './views/search.js';
 import { imageFromTransfer } from './lib/photos.js';
+import { autoImportHealth, importMessage } from './lib/healthimport.js';
 import { renderContests } from './views/contests.js';
 import { renderAbout } from './views/about.js';
 import { APP_NAME, APP_SUB } from './brand.js';
@@ -93,12 +94,23 @@ const app = {
     this.render();
   },
 
+  /** 저장소의 삼성헬스 폴더에 새로 내보낸 자료가 있으면 읽어 건강기록에 합치기 (기다리지 않고 뒤에서) */
+  checkHealth() {
+    const year = this.store.year;
+    autoImportHealth(this.store).then((r) => {
+      if (!r || this.store.year !== year) return;
+      toast(importMessage(r), r.warnings.length ? 'error' : 'info');
+      if (r.changed) { if (prefs.autosave) this.save({ silent: true }); this.render(); }
+    }).catch((e) => console.warn('삼성헬스 자동 불러오기 실패', e));
+  },
+
   async loadYear(year) {
     this.loading = true;
     this.renderHeader();
     try {
       await this.store.load(year);
       this.error = null;
+      this.checkHealth();
     } catch (e) {
       this.error = e.message;
       this.store.year = year;

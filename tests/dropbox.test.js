@@ -50,6 +50,7 @@ const sample = {
   ],
   // 관계: 김민수(사람)는 이몽룡의 아버지, 성춘향은 이몽룡의 누나
   relations: [{ id: 'r1', a: 'p:p_kim', b: 's:U1', kind: '아버지' }, { id: 'r2', a: 's:U2', b: 's:U1', kind: '기타', memo: '사촌 | 같은 반' }],
+  health: [{ id: 'hl1', date: '2026-03-02', sleep: 430, bed: '23:40', wake: '06:50', sleepScore: 81, steps: 8120, exercise: 30, stress: 42, weight: 64.2 }, { id: 'hl2', date: '2026-03-03', steps: 0 }],
   // 대회·활동: 시작일 순
   contests: [
     { id: 'ct1', name: 'SW 공모전 | 2026', kind: '공모전', host: '과학기술정보통신부', start: '2026-05-01', end: '2026-11-20', completion: true,

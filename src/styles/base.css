@@ -957,3 +957,10 @@ table.lessons tr.drop-on td { background: var(--highlight) !important; }
 .al-bar-track { height: 8px; background: var(--surface-2); border-radius: 4px; overflow: hidden; }
 .al-bar-fill { display: block; height: 100%; background: #e5484d; border-radius: 4px; }
 .al-bar-n { text-align: right; color: var(--muted); }
+.shealth-line { margin: -2px 0 2px; }
+.health-charts { display: flex; flex-direction: column; gap: 2px; margin: -6px 0 14px; max-width: 900px; }
+.reflect-chart.mini { margin: 0; }
+.reflect-chart .bar.sleep { fill: #7c6cf2; }
+.reflect-chart .bar.steps { fill: #2bb07f; }
+.reflect-chart .bar.stress { fill: #e5484d; fill-opacity: .7; }
+.reflect-chart .axis.strong { font-weight: 700; }

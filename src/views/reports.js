@@ -9,6 +9,8 @@ import { xlsxBlob } from '../lib/xlsx.js';
 import { openContest } from './contests.js';
 import { mentionInline } from './mentions.js';
 import { aggregate, allergySummary } from '../lib/body.js';
+import { healthSummary, hm } from '../lib/shealth.js';
+import { importHealth, filesFromPicked, filesFromBackend, importMessage } from '../lib/healthimport.js';
 import { bodyMap } from './bodymap.js';
 
 const TABS = [['calendar', '캘린더'], ['attendance', '학생출결'], ['lessons', '수업일지'], ['counsel', '상담일지'], ['records', '학급요록'], ['trips', '출장'], ['tasks', '업무일지'], ['reflect', '하루 돌아보기'], ['activities', '학생 활동'], ['range', '기간지정 다운로드']];
@@ -274,6 +276,78 @@ function reflectChart(rows, start, end) {
   return svg;
 }
 
+/** 삼성헬스 불러오기: 파일·zip 고르기 / 저장소 폴더 다시 읽기 */
+function healthImportButtons(app) {
+  const { store } = app;
+  const run = async (btn, getFiles) => {
+    const label = btn.textContent;
+    btn.disabled = true;
+    try {
+      const files = await getFiles();
+      if (!files) return;
+      const r = await importHealth(store, files, (t) => { btn.textContent = t; });
+      toast(importMessage(r), r.warnings.length ? 'error' : 'info');
+      if (r.changed) await app.save({ silent: true });
+      app.render();
+    } catch (e) { toast(e.message, 'error'); } finally { btn.disabled = false; btn.textContent = label; }
+  };
+  const input = h('input', { type: 'file', multiple: true, accept: '.csv,.zip', style: { display: 'none' },
+    onchange: (e) => { const fl = [...e.target.files]; e.target.value = ''; if (fl.length) run(pick, () => filesFromPicked(fl)); } });
+  const pick = h('button.small', { title: '삼성헬스 > 설정 > 개인 데이터 다운로드로 받은 zip 이나 CSV 파일들을 고르세요', onclick: () => input.click() }, '⌚ 삼성헬스 파일 불러오기');
+  const btns = [input, pick];
+  if (store.backend?.listHealthFiles) {
+    const again = h('button.small', { title: '저장소의 "삼성헬스" 폴더를 지금 다시 읽어요 (새 자료가 생기면 앱을 열 때 자동으로 읽어요)', onclick: () => run(again, async () => {
+      const f = await filesFromBackend(store.backend);
+      if (!f?.length) { toast('저장소에 "삼성헬스" 폴더(또는 그 안의 CSV)가 없어요. 학년도 폴더와 같은 곳에 만들어 주세요.', 'error'); return null; }
+      return f;
+    }) }, '⟳ 삼성헬스 폴더 읽기');
+    btns.push(again);
+  }
+  return btns;
+}
+
+/** 삼성헬스 평균 한 줄 */
+function healthStats(rows) {
+  const sh = rows.map((r) => r.sh).filter(Boolean);
+  if (!sh.length) return null;
+  const mean = (k) => { const v = sh.map((x) => x[k]).filter((x) => x != null && x !== 0); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  const sl = mean('sleep'), stp = mean('steps'), str = mean('stress');
+  return h('p.muted.small', '⌚ 삼성헬스 평균 · ', [sl ? `수면 ${hm(Math.round(sl))}` : '', stp ? `걸음 ${Math.round(stp).toLocaleString('ko-KR')}` : '', str ? `스트레스 ${Math.round(str)}` : ''].filter(Boolean).join(' · '));
+}
+
+/** 삼성헬스 막대 그래프 (수면 시간·걸음·스트레스) — 별점 그래프와 같은 가로축 */
+function healthCharts(rows, st) {
+  const sh = new Map(rows.filter((r) => r.sh).map((r) => [r.date, r.sh]));
+  if (!sh.size) return null;
+  const days = [];
+  for (let d = st.start; d <= st.end && days.length < 400; d = addDays(d, 1)) days.push(d);
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (tag, attrs, text) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); if (text != null) e.textContent = text; return e; };
+  const chart = (key, label, fmt, cls, fixedMax) => {
+    const vals = days.map((d) => sh.get(d)?.[key] ?? null);
+    if (!vals.some((v) => v)) return null;
+    const max = fixedMax || Math.max(...vals.filter((v) => v != null));
+    const W = 720, H = 64, L = 34, R = 12, T = 4, B = 2;
+    const bw = (W - L - R) / days.length;
+    const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, class: 'reflect-chart mini', role: 'img', 'aria-label': `${label} 그래프` });
+    svg.append(el('text', { x: L + 2, y: T + 8, class: 'axis strong' }, label));
+    svg.append(el('text', { x: W - R, y: T + 8, 'text-anchor': 'end', class: 'axis' }, `최대 ${fmt(max)}`));
+    svg.append(el('line', { x1: L, x2: W - R, y1: H - B, y2: H - B, class: 'grid' }));
+    vals.forEach((v, i) => {
+      if (!v) return;
+      const hgt = ((H - T - B) * Math.min(v, max)) / max;
+      const r = el('rect', { x: L + i * bw + bw * 0.15, y: H - B - hgt, width: Math.max(1, bw * 0.7), height: hgt, class: `bar ${cls}` });
+      r.append(el('title', {}, `${days[i]} ${label} ${fmt(v)}`));
+      svg.append(r);
+    });
+    return svg;
+  };
+  return h('div.health-charts',
+    chart('sleep', '수면', (m) => hm(Math.round(m)), 'sleep', 600),
+    chart('steps', '걸음', (n) => Math.round(n).toLocaleString('ko-KR'), 'steps'),
+    chart('stress', '스트레스', (n) => String(Math.round(n)), 'stress', 100));
+}
+
 /** 알러지: 칠한 자리를 겹친 그림(진할수록 자주) + 시간대·요일·약·부위 순위 */
 function allergyReport(app, rows, st) {
   const list = rows.filter((r) => r.allergy);
@@ -306,9 +380,13 @@ function reflect(app) {
   }
   const st = app.reflectRange;
   const wrap = h('div');
-  const list = () => store.work.days
-    .filter((d) => d.date >= st.start && d.date <= st.end && (d.body || d.mind || d.health || d.thanks || d.study || d.allergy))
-    .sort((a, b) => a.date.localeCompare(b.date));
+  // 하루 돌아보기 기록 + 삼성헬스 값(sh)을 날짜별로 합친 목록
+  const list = () => {
+    const m = new Map();
+    for (const d of store.work.days) if (d.date >= st.start && d.date <= st.end && (d.body || d.mind || d.health || d.thanks || d.study || d.allergy)) m.set(d.date, { ...d });
+    for (const x of store.work.health) if (x.date >= st.start && x.date <= st.end) m.set(x.date, { ...(m.get(x.date) || { date: x.date }), sh: x });
+    return [...m.values()].sort((a, b) => a.date.localeCompare(b.date));
+  };
   const avg = (rows, k) => { const v = rows.map((r) => r[k]).filter(Boolean); return v.length ? (v.reduce((a, b) => a + b, 0) / v.length).toFixed(1) : '-'; };
   const stars = (n) => (n ? '★'.repeat(n) + '☆'.repeat(5 - n) : '');
   const draw = () => {
@@ -316,22 +394,25 @@ function reflect(app) {
     const studyDays = rows.filter((r) => (r.study || '').trim()).length;
     fill(wrap,
       h('p', h('strong', `기록 ${rows.length}일`), h('span.muted', ` · 평균 몸 ${avg(rows, 'body')} · 마음 ${avg(rows, 'mind')} · 공부한 날 ${studyDays}일`)),
+      healthStats(rows),
       h('div.reflect-legend', h('span.lg.body', '몸'), h('span.lg.mind', '마음')),
       reflectChart(rows, st.start, st.end),
+      healthCharts(rows, st),
       allergyReport(app, rows, st),
       rows.length ? h('div.records-wrap', h('table.grid.reflect-table',
         h('thead', h('tr', h('th', { style: { width: '10em' } }, '날짜'), h('th', { style: { width: '6.5em' } }, '몸'), h('th', { style: { width: '6.5em' } }, '마음'), h('th', '건강'), h('th', '감사한 일'), h('th', '공부한 것'))),
         h('tbody', [...rows].reverse().map((r) => h('tr',
           h('td', h('button.link', { onclick: () => goto(app, r.date) }, koDate(r.date))),
           h('td.stars-cell', stars(r.body)), h('td.stars-cell', stars(r.mind)),
-          h('td.pre', [r.health, r.allergy ? `알러지: ${allergySummary(r.allergy) || '있음'}` : ''].filter(Boolean).join('\n')), h('td.pre', r.thanks || ''), h('td.pre', r.study || ''))))))
+          h('td.pre', [r.sh ? `⌚ ${healthSummary(r.sh)}` : '', r.health, r.allergy ? `알러지: ${allergySummary(r.allergy) || '있음'}` : ''].filter(Boolean).join('\n')), h('td.pre', r.thanks || ''), h('td.pre', r.study || ''))))))
         : h('p.muted', '이 기간에 기록이 없습니다. 교사수첩 오른쪽 [하루 돌아보기]에서 별점과 메모를 남겨 보세요.'));
   };
   draw();
   const preset = (label, fn) => h('button.small', { onclick: () => { Object.assign(st, fn()); app.render(); } }, label);
   return h('section.card',
     h('div.card-head', h('h2', '하루 돌아보기 모아보기'),
-      h('button.small', { onclick: async () => downloadBlob(await exportReflect(list(), st), `하루돌아보기_${st.start}_${st.end}.${fileExt()}`) }, dlLabel())),
+      h('div.row', { style: { margin: 0 } }, healthImportButtons(app),
+        h('button.small', { onclick: async () => downloadBlob(await exportReflect(list(), st), `하루돌아보기_${st.start}_${st.end}.${fileExt()}`) }, dlLabel()))),
     h('div.row',
       preset('최근 30일', () => ({ start: addDays(today(), -29), end: today() })),
       preset('최근 90일', () => ({ start: addDays(today(), -89), end: today() })),

@@ -297,8 +297,8 @@ function healthImportButtons(app) {
   const btns = [input, pick];
   if (store.backend?.listHealthFiles) {
     const again = h('button.small', { title: '저장소의 "삼성헬스" 폴더를 지금 다시 읽어요 (새 자료가 생기면 앱을 열 때 자동으로 읽어요)', onclick: () => run(again, async () => {
-      const f = await filesFromBackend(store.backend);
-      if (!f?.length) { toast('저장소에 "삼성헬스" 폴더(또는 그 안의 CSV)가 없어요. 학년도 폴더와 같은 곳에 만들어 주세요.', 'error'); return null; }
+      const f = await filesFromBackend(store.backend, store.year);
+      if (!f?.length) { toast('저장소에 "삼성헬스" 폴더(또는 그 안의 CSV)가 없어요. 학년도 폴더(예: 2026학년도) 안에 만들어 주세요.', 'error'); return null; }
       return f;
     }) }, '⟳ 삼성헬스 폴더 읽기');
     btns.push(again);

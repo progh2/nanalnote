@@ -127,6 +127,7 @@ export class FolderBackend {
   // ---------- 파일 (사진, 학사일정 자료) ----------
   /** 자료 폴더의 삼성헬스 폴더 CSV 목록 (맨 위 + 한 단계 아래 폴더, jsons·files 는 건너뜀) */
   async listHealthFiles(base = '/삼성헬스') {
+    // (학년도 폴더 안 "삼성헬스" 는 healthimport 가 먼저 찾아본다)
     const { readDir } = await this.fs();
     const root = await this.abs(base);
     const list = async (dir) => { try { return await readDir(dir); } catch { return []; } };

@@ -1,8 +1,9 @@
-// 삼성헬스 자료 불러오기: 드롭박스·자료 폴더의 "삼성헬스" 폴더(자동) 또는 고른 파일·zip(직접)
+// 삼성헬스 자료 불러오기: 드롭박스·자료 폴더의 "삼성헬스" 폴더(학년도 폴더 안 또는 맨 위, 자동) 또는 고른 파일·zip(직접)
 // 종류마다 가장 최근 내보낸 CSV 하나만 읽고, 이 학년도 날짜만 건강기록에 합친다 (같은 날짜는 새 값으로 덮어씀).
 import { unzipSync, strFromU8 } from 'fflate';
 import { fileKind, pickLatest, stampOf, extract, mergeDays, LABELS } from './shealth.js';
 import { yearRange } from './util.js';
+import { yearDir } from './mdformat.js';
 
 const STAMP_KEY = (year) => `sn:shealthStamp:${year}`;
 
@@ -44,15 +45,17 @@ export async function filesFromPicked(fileList) {
 }
 
 /** 저장소의 삼성헬스 폴더 → 파일 목록 (그 기능이 없는 저장소면 null) */
-export async function filesFromBackend(backend) {
+export async function filesFromBackend(backend, year) {
   if (!backend?.listHealthFiles) return null;
-  const list = await backend.listHealthFiles();
+  // 학년도 폴더 안의 "삼성헬스" → 없으면 앱 폴더 맨 위의 "삼성헬스"
+  let list = year ? await backend.listHealthFiles(`${yearDir(year)}/삼성헬스`) : [];
+  if (!list.some((f) => fileKind(f.name))) list = await backend.listHealthFiles();
   return list.filter((f) => fileKind(f.name)).map((f) => ({ name: f.name, read: () => backend.readHealthFile(f) }));
 }
 
 /** 앱을 열 때: 삼성헬스 폴더에 새로 내보낸 파일이 있으면 자동으로 읽기 → 결과(없으면 null) */
 export async function autoImportHealth(store, { force = false } = {}) {
-  const files = await filesFromBackend(store.backend).catch(() => null);
+  const files = await filesFromBackend(store.backend, store.year).catch(() => null);
   if (!files?.length) return null;
   // 종류별 최신 파일만 받아야 하므로 이름만 보고 먼저 판단
   const stamp = stampOf(files.map((f) => f.name));

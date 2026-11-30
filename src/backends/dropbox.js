@@ -167,6 +167,7 @@ export class DropboxBackend {
 
   /** 앱 폴더의 삼성헬스 폴더 CSV 목록 (맨 위 + 한 단계 아래 폴더, jsons·files 는 건너뜀) → [{ name, path }] */
   async listHealthFiles(base = '/삼성헬스') {
+    // (학년도 폴더 안 "삼성헬스" 는 healthimport 가 먼저 찾아본다)
     const list = async (path) => {
       const out = [];
       try {

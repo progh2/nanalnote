@@ -19,6 +19,7 @@ import { renderPeople } from './views/people.js';
 import { openSearch } from './views/search.js';
 import { imageFromTransfer } from './lib/photos.js';
 import { autoImportHealth, importMessage } from './lib/healthimport.js';
+import { fixDoubleSpacing } from './lib/paste.js';
 import { renderContests } from './views/contests.js';
 import { renderAbout } from './views/about.js';
 import { APP_NAME, APP_SUB } from './brand.js';
@@ -253,6 +254,30 @@ window.addEventListener('keydown', (e) => {
     if (app.store?.year && !document.querySelector('.lock-screen, .modal-overlay')) { e.preventDefault(); openSearch(app); }
   } else if (e.altKey && e.key === 'ArrowLeft') { e.preventDefault(); app.setDate(addDays(app.date, -1)); }
   else if (e.altKey && e.key === 'ArrowRight') { e.preventDefault(); app.setDate(addDays(app.date, 1)); }
+});
+
+// 글 붙여넣기: 줄마다 빈 줄이 하나씩 끼어 들어오면(복사한 곳 탓) 한 줄씩으로 정리해 넣고, [원래대로] 로 되돌릴 수 있게
+document.addEventListener('paste', (e) => {
+  const ta = e.target;
+  if (e.defaultPrevented || ta?.tagName !== 'TEXTAREA' || ta.readOnly || ta.closest('.sheet')) return;
+  const orig = e.clipboardData?.getData('text/plain');
+  const fixed = fixDoubleSpacing(orig);
+  if (!fixed) return;
+  e.preventDefault();
+  const start = ta.selectionStart;
+  const put = (text, from, to) => {
+    ta.focus();
+    ta.setSelectionRange(from, to);
+    // execCommand 는 Ctrl+Z 되돌리기 기록을 남긴다 (안 되는 브라우저는 setRangeText)
+    if (!document.execCommand?.('insertText', false, text)) {
+      ta.setRangeText(text, from, to, 'end');
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  };
+  put(fixed, start, ta.selectionEnd);
+  toast('줄마다 끼어 있던 빈 줄을 정리해 붙였어요', 'info', { label: '원래대로', onClick: () => {
+    if (ta.value.slice(start, start + fixed.length) === fixed) put(orig.replace(/\r\n?/g, '\n'), start, start + fixed.length);
+  } });
 });
 
 // 사진 붙여넣기: 학생·사람 화면에서 글 쓰는 칸이 아닌 곳에서 Ctrl+V 하면 지금 보고 있는 학생·사람의 사진으로

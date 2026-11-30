@@ -964,3 +964,5 @@ table.lessons tr.drop-on td { background: var(--highlight) !important; }
 .reflect-chart .bar.steps { fill: #2bb07f; }
 .reflect-chart .bar.stress { fill: #e5484d; fill-opacity: .7; }
 .reflect-chart .axis.strong { font-weight: 700; }
+#toast.has-action { pointer-events: auto; }
+#toast .toast-action { margin-left: 8px; padding: 3px 10px; border-radius: 999px; border: 1px solid currentColor; background: transparent; color: inherit; font-weight: 700; min-height: 0; cursor: pointer; }

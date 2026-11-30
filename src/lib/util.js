@@ -168,13 +168,17 @@ export function pickFile(accept) {
 }
 
 let toastTimer;
-export function toast(msg, kind = 'info') {
+/** 알림. action: { label, onClick } 을 주면 버튼이 붙고 조금 더 오래 보인다 */
+export function toast(msg, kind = 'info', action = null) {
   let el = document.getElementById('toast');
   if (!el) { el = h('div#toast'); document.body.append(el); }
   el.textContent = msg;
-  el.className = `show ${kind}`;
+  if (action) {
+    el.append(' ', h('button.toast-action', { type: 'button', onmousedown: (e) => e.preventDefault(), onclick: () => { el.className = ''; action.onClick(); } }, action.label));
+  }
+  el.className = `show ${kind}${action ? ' has-action' : ''}`;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (el.className = ''), kind === 'error' ? 6000 : 2500);
+  toastTimer = setTimeout(() => (el.className = ''), action ? 7000 : kind === 'error' ? 6000 : 2500);
 }
 
 /** 모달 대화상자. buttons: [{label, value, primary}] -> Promise<value> */

@@ -30,6 +30,7 @@ function candidates(students, people) {
 }
 
 const MAX = 8;
+const MAX_SEARCH = 20; // 점(... .... .....)으로 찾을 때는 더 많이
 
 /** textarea 안 글자 위치의 화면 좌표 (같은 모양의 보이지 않는 div 로 잰다) */
 function caretXY(ta, index) {
@@ -108,8 +109,18 @@ export function attachStudentSuggest(ta, getStudents, getPeople = () => [], getT
     close();
     ta.dispatchEvent(new Event('input', { bubbles: true }));
   };
+  // 고른 줄이 목록 안에서 보이게 (화면 전체는 움직이지 않고 목록만 스크롤)
+  const showActive = (el) => {
+    if (!el || !menu) return;
+    const top = el.offsetTop, bottom = top + el.offsetHeight;
+    if (top < menu.scrollTop) menu.scrollTop = top - 4;
+    else if (bottom > menu.scrollTop + menu.clientHeight) menu.scrollTop = bottom - menu.clientHeight + 4;
+  };
   const paint = () => {
-    [...menu.querySelectorAll('.suggest-item')].forEach((el, i) => el.classList.toggle('active', i === idx));
+    [...menu.querySelectorAll('.suggest-item')].forEach((el, i) => {
+      el.classList.toggle('active', i === idx);
+      if (i === idx) showActive(el);
+    });
   };
   const open = () => {
     ctx = tagContext(ta, getTags);
@@ -118,7 +129,8 @@ export function attachStudentSuggest(ta, getStudents, getPeople = () => [], getT
       ctx = cands.length ? context(ta, cands) : null;
     }
     if (!ctx || !ctx.list.length) { close(); return; }
-    items = ctx.list.slice(0, MAX);
+    const max = ctx.mode === 'search' ? MAX_SEARCH : MAX;
+    items = ctx.list.slice(0, max);
     idx = Math.min(idx, items.length - 1);
     if (!menu) { menu = h('div.suggest', { role: 'listbox' }); document.body.append(menu); openMenus.add(replace); }
     fill(menu, 
@@ -127,9 +139,10 @@ export function attachStudentSuggest(ta, getStudents, getPeople = () => [], getT
         role: 'option',
         onmousedown: (e) => { e.preventDefault(); pick(c); }, // 칸의 포커스를 잃기 전에 고른다
       }, h('strong', c.main), c.sub ? h('span.muted.small', ` ${c.sub}`) : null)),
-      ctx.list.length > MAX ? h('div.suggest-more.muted.small', `외 ${ctx.list.length - MAX}개 — 더 쓰면 좁혀집니다`) : null,
+      ctx.list.length > max ? h('div.suggest-more.muted.small', `외 ${ctx.list.length - max}개 — 더 쓰면 좁혀집니다`) : null,
       h('div.suggest-foot.muted.small', '↑↓ 이동 · Enter/Tab 넣기 · Esc 닫기'));
     place();
+    showActive(menu.querySelector('.suggest-item.active')); // 다시 그려도 고른 줄이 보이게
   };
   /**
    * 자리 잡기: 휴대폰 키보드가 올라오면 실제로 보이는 영역(visualViewport)이 줄어든다.
@@ -148,6 +161,7 @@ export function attachStudentSuggest(ta, getStudents, getPeople = () => [], getT
     const w = touch ? visW - 16 : Math.min(300, visW - 16);
     menu.style.width = `${w}px`;
     menu.style.left = `${touch ? visLeft + 8 : Math.max(visLeft + 8, Math.min(x, visLeft + visW - w - 8))}px`;
+    const keepScroll = menu.scrollTop;
     menu.style.maxHeight = 'none';
     const natural = menu.scrollHeight;
     const below = visBottom - y - 10;
@@ -160,6 +174,7 @@ export function attachStudentSuggest(ta, getStudents, getPeople = () => [], getT
       menu.style.top = `${Math.max(visTop + 6, caretTop - hgt - 4)}px`;
       menu.style.maxHeight = `${Math.max(90, above)}px`;
     }
+    menu.scrollTop = keepScroll;
   };
   ta.addEventListener('input', () => { idx = 0; open(); });
   ta.addEventListener('click', () => { idx = 0; open(); });

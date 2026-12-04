@@ -308,7 +308,7 @@ const multi = (t) => /[,\n·]/.test(t || '');
 
 /**
  * AI 로 학사일정 중복 정리 → 미리 보고 골라 반영
- * @param dates 정리할 날짜들 (없으면 학년도 전체)
+ * @param dates 정리할 날짜들 (교사수첩에서 그날 하나)
  */
 export async function aiTidySchedule(app, dates = null) {
   const ai = loadAI();
@@ -354,23 +354,7 @@ export async function aiTidySchedule(app, dates = null) {
   app.render();
 }
 
-/** 학사일정 탭 아래: 중복 정리 카드 */
-function tidyCard(app) {
-  const { store } = app;
-  const ready = aiReady();
-  const month = app.date.slice(0, 7);
-  const monthDates = store.work.schedule.filter((x) => x.date.startsWith(month) && multi(x.text)).map((x) => x.date);
-  const allN = store.work.schedule.filter((x) => multi(x.text)).length;
-  return h('section.card',
-    h('div.card-head', h('h2', '학사일정 중복 정리 (AI)')),
-    h('p.muted.small', '문서 여러 개에서 학사일정을 넣다 보면 같은 일정이 두 번씩 들어가기도 해요. AI 가 날마다 겹친 일정을 하나로 합쳐 주고, 반영하기 전에 미리 보여 줘요.'),
-    ready ? null : h('p.small', { style: { color: 'var(--danger)' } }, 'AI 가 연결되어 있지 않아요. 설정 > AI 에서 먼저 연결하세요.'),
-    h('div.row',
-      h('button', { disabled: !ready || !monthDates.length, onclick: () => aiTidySchedule(app, monthDates) }, `✨ ${Number(month.slice(5))}월 정리 (${monthDates.length}일)`),
-      h('button', { disabled: !ready || !allN, onclick: () => aiTidySchedule(app) }, `✨ 학년도 전체 정리 (${allN}일)`)));
-}
-
-export const renderSchedule = (app) => renderDocs(app, SCHEDULE_DOCS, { bottom: tidyCard(app) });
+export const renderSchedule = (app) => renderDocs(app, SCHEDULE_DOCS);
 
 export function renderContacts(app) {
   const { store } = app;

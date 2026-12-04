@@ -5,7 +5,7 @@
 import { h, newId, toast, confirmDialog, modal, pickFile, addDays, fmtDate, parseDate, koDate, pad, today, downloadBlob, schoolYearOf, WEEKDAYS } from '../lib/util.js';
 import { safeName } from '../lib/photos.js';
 import { pdfToImages, hwpxExtract, kindOfFile } from '../lib/docfiles.js';
-import { loadAI, aiReady, extractSchedule } from '../lib/ai.js';
+import { loadAI, aiReady, extractSchedule, tidySchedule } from '../lib/ai.js';
 
 const mondayOf = (d) => { const x = parseDate(d); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return fmtDate(x); };
 const seriesKey = (d) => `${d.kind}|${d.period || ''}|${d.title}`;
@@ -303,7 +303,69 @@ export function renderDocs(app, cfg, { bottom = null } = {}) {
 }
 
 // ---------- 화면들 ----------
-export const renderSchedule = (app) => renderDocs(app, SCHEDULE_DOCS);
+/** 여러 일정이 들어 있어 중복이 있을 수 있는 날 (쉼표·줄바꿈·가운뎃점으로 나뉜 글) */
+const multi = (t) => /[,\n·]/.test(t || '');
+
+/**
+ * AI 로 학사일정 중복 정리 → 미리 보고 골라 반영
+ * @param dates 정리할 날짜들 (없으면 학년도 전체)
+ */
+export async function aiTidySchedule(app, dates = null) {
+  const ai = loadAI();
+  if (!aiReady(ai)) { toast('설정 > AI 에서 AI 를 먼저 연결해야 쓸 수 있어요.', 'error'); return; }
+  const { store } = app;
+  const want = dates ? new Set(dates) : null;
+  const items = store.work.schedule
+    .filter((x) => (!want || want.has(x.date)) && multi(x.text))
+    .map((x) => ({ date: x.date, text: x.text }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  if (!items.length) { toast('정리할 일정이 없어요 (일정이 두 개 이상 적힌 날만 살펴봐요).'); return; }
+  let changed;
+  try {
+    toast(`AI 가 ${items.length}일의 학사일정을 살펴보는 중…`);
+    changed = await tidySchedule(ai, items, (n, all) => all > 40 && toast(`AI 가 학사일정을 살펴보는 중… (${n}/${all}일)`));
+  } catch (e) { toast(`AI 정리 실패: ${e.message}`, 'error'); return; }
+  if (!changed.length) { toast(`${items.length}일을 살펴봤는데 겹친 일정이 없어요.`, 'ok'); return; }
+  const rows = changed.map((c) => ({ ...c, on: true, before: store.scheduleText(c.date) }));
+  const body = h('div',
+    h('p.muted.small', `${items.length}일 중 ${rows.length}일에서 겹친 일정을 찾았어요. 정리한 글을 확인하고(고쳐도 돼요) [반영]을 누르세요.`),
+    h('div.records-wrap', h('table.grid.ai-table',
+      h('thead', h('tr', h('th', ''), h('th', '날짜'), h('th', '지금'), h('th', '정리한 글'))),
+      h('tbody', rows.map((r) => h('tr',
+        h('td.center', h('input', { type: 'checkbox', checked: true, 'aria-label': `${r.date} 반영`, onchange: (e) => (r.on = e.target.checked) })),
+        h('td', `${r.date.slice(5)} (${WEEKDAYS[parseDate(r.date).getDay()]})`),
+        h('td.muted.small.pre', r.before),
+        h('td', h('textarea', { rows: 2, value: r.text, oninput: (e) => (r.text = e.target.value) }))))))));
+  const ok = await modal('AI 학사일정 중복 정리', body, [{ label: '취소', value: false }, { label: '반영', value: true, primary: true }]);
+  if (!ok) return;
+  let n = 0;
+  for (const r of rows) {
+    if (!r.on || !r.text.trim() || store.scheduleText(r.date) !== r.before) continue;
+    store.setScheduleText(r.date, r.text.trim());
+    n++;
+  }
+  if (n) await app.save({ silent: true });
+  toast(`학사일정 ${n}일을 정리했어요.`, 'ok');
+  app.render();
+}
+
+/** 학사일정 탭 아래: 중복 정리 카드 */
+function tidyCard(app) {
+  const { store } = app;
+  const ready = aiReady();
+  const month = app.date.slice(0, 7);
+  const monthDates = store.work.schedule.filter((x) => x.date.startsWith(month) && multi(x.text)).map((x) => x.date);
+  const allN = store.work.schedule.filter((x) => multi(x.text)).length;
+  return h('section.card',
+    h('div.card-head', h('h2', '학사일정 중복 정리 (AI)')),
+    h('p.muted.small', '문서 여러 개에서 학사일정을 넣다 보면 같은 일정이 두 번씩 들어가기도 해요. AI 가 날마다 겹친 일정을 하나로 합쳐 주고, 반영하기 전에 미리 보여 줘요.'),
+    ready ? null : h('p.small', { style: { color: 'var(--danger)' } }, 'AI 가 연결되어 있지 않아요. 설정 > AI 에서 먼저 연결하세요.'),
+    h('div.row',
+      h('button', { disabled: !ready || !monthDates.length, onclick: () => aiTidySchedule(app, monthDates) }, `✨ ${Number(month.slice(5))}월 정리 (${monthDates.length}일)`),
+      h('button', { disabled: !ready || !allN, onclick: () => aiTidySchedule(app) }, `✨ 학년도 전체 정리 (${allN}일)`)));
+}
+
+export const renderSchedule = (app) => renderDocs(app, SCHEDULE_DOCS, { bottom: tidyCard(app) });
 
 export function renderContacts(app) {
   const { store } = app;

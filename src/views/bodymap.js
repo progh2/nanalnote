@@ -27,15 +27,16 @@ function shapeEl(s, attrs) {
  * @param opts.heat Map<칸, 횟수> (보기: 겹친 빈도)
  * @param opts.onChange () => void (칠할 때마다)
  * @param opts.brush () => 붓 반지름(칸)
+ * @param opts.canEdit () => 지금 칠할 수 있나 (잠겨 있으면 손가락으로 화면을 스크롤할 수 있다)
  */
-export function bodyMap(view, { cells, heat, onChange, brush = () => 1, label } = {}) {
+export function bodyMap(view, { cells, heat, onChange, brush = () => 1, label, canEdit = () => true } = {}) {
   const id = `bm${++uid}`;
   const clip = el('clipPath', { id: `${id}-clip` }, ...SHAPES.map((s) => shapeEl(s, {})));
   // 바깥 테두리 → 그 위에 같은 도형을 테두리 없이 덮어 하나로 이어진 몸 모양
   const outline = el('g', { class: 'bm-outline' }, ...SHAPES.map((s) => shapeEl(s, { class: 'o' })));
   const fillG = el('g', { class: 'bm-fill' }, ...SHAPES.map((s) => shapeEl(s, { class: 'f' })));
   const paint = el('g', { 'clip-path': `url(#${id}-clip)`, class: 'bm-paint' });
-  const svg = el('svg', { viewBox: `-4 -4 ${VIEW_W + 8} ${VIEW_H + 8}`, class: `bodymap${cells ? ' editable' : ''}`, role: 'img', 'aria-label': label || (view === 'front' ? '몸 앞면' : '몸 뒷면') },
+  const svg = el('svg', { viewBox: `-4 -4 ${VIEW_W + 8} ${VIEW_H + 8}`, class: 'bodymap', role: 'img', 'aria-label': label || (view === 'front' ? '몸 앞면' : '몸 뒷면') },
     el('defs', {}, clip), outline, fillG, paint,
     el('text', { x: 50, y: VIEW_H + 2, 'text-anchor': 'middle', class: 'bm-label' }, document.createTextNode(view === 'front' ? '앞' : '뒤')));
   // 앞면은 그림 왼쪽이 그 사람의 오른쪽
@@ -71,6 +72,7 @@ export function bodyMap(view, { cells, heat, onChange, brush = () => 1, label } 
       if (changed) { draw(); onChange?.(); }
     };
     svg.addEventListener('pointerdown', (e) => {
+      if (!canEdit()) return;
       const i = pt(e);
       if (i < 0) return;
       e.preventDefault();
@@ -84,5 +86,8 @@ export function bodyMap(view, { cells, heat, onChange, brush = () => 1, label } 
     svg.addEventListener('pointercancel', end);
   }
   svg.redraw = draw;
+  /** 칠하기 켜고 끄기 (꺼져 있으면 손가락으로 스크롤 가능) */
+  svg.setEditable = (on) => svg.classList.toggle('editable', !!on);
+  if (cells) svg.setEditable(canEdit());
   return svg;
 }

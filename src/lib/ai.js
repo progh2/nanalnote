@@ -155,3 +155,35 @@ export async function extractSchedule(cfg, { images = [], text = '', ctx }) {
     .map((e) => ({ date: String(e.date).trim(), text: String(e.text).trim(), holiday: !!e.holiday }))
     .filter((e) => /^\d{4}-\d{2}-\d{2}$/.test(e.date) && e.text);
 }
+
+/**
+ * 학사일정 중복 정리: 같은 날 글 안에서 겹치거나 같은 뜻으로 두 번 들어간 일정을 하나로.
+ * @param items [{ date, text }] — 많으면 나눠서 묻는다
+ * @returns [{ date, text }] (바뀐 날만)
+ */
+export async function tidySchedule(cfg, items, onProgress = () => {}) {
+  const { z } = await import('zod');
+  const schema = z.object({ days: z.array(z.object({ date: z.string(), text: z.string() })) });
+  const system = '너는 한국 학교 학사일정 글을 다듬는 도우미다. 내용을 새로 만들거나 빼먹지 않고, 겹친 것만 합친다.';
+  const rules = [
+    '날짜별 학사일정 글에서 같은 날 안에 중복된 일정을 정리하라. {"days":[{"date":"YYYY-MM-DD","text":"…"}]} JSON 으로만 답하라.',
+    '- 같은 일정이 두 번 이상 있거나(띄어쓰기·괄호·부서 표시만 다른 것 포함) 한쪽이 다른 쪽을 포함하면 더 자세한 하나만 남긴다. 예: "학부모 상담주간, 학부모상담주간(교무)" → "학부모 상담주간(교무)".',
+    '- 서로 다른 일정은 하나도 빼지 말고, 원래 순서를 지킨다. 시간·학년·부서 같은 정보는 남긴다.',
+    '- 일정 사이는 ", " 로 잇는다. 원래 줄바꿈으로 나뉘어 있었다면 줄바꿈도 ", " 로 바꿔도 된다.',
+    '- 고칠 것이 없는 날은 넣지 않는다. 새 일정을 지어내지 않는다.',
+  ].join('\n');
+  const out = [];
+  const CHUNK = 40;
+  for (let i = 0; i < items.length; i += CHUNK) {
+    const part = items.slice(i, i + CHUNK);
+    onProgress(Math.min(items.length, i + CHUNK), items.length);
+    const text = part.map((x) => `${x.date}: ${x.text.replace(/\n+/g, ' / ')}`).join('\n');
+    const res = await askJSON(cfg, { system, prompt: rules, text, zodSchema: schema });
+    const want = new Map(part.map((x) => [x.date, x.text]));
+    for (const d of res.days) {
+      const date = String(d.date).trim(), t = String(d.text).trim();
+      if (want.has(date) && t && t !== want.get(date).trim()) out.push({ date, text: t });
+    }
+  }
+  return out;
+}

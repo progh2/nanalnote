@@ -327,15 +327,20 @@ export async function aiTidySchedule(app, dates = null) {
   } catch (e) { toast(`AI 정리 실패: ${e.message}`, 'error'); return; }
   if (!changed.length) { toast(`${items.length}일을 살펴봤는데 겹친 일정이 없어요.`, 'ok'); return; }
   const rows = changed.map((c) => ({ ...c, on: true, before: store.scheduleText(c.date) }));
+  const count = (t) => String(t || '').split(/\s*,\s*|\n+/).filter((x) => x.trim()).length;
+  // 날짜마다 카드: 위에 정리한 글(고칠 수 있음), 아래에 지금 글 — 좁은 화면에서도 둘 다 넓게 보이게
   const body = h('div',
     h('p.muted.small', `${items.length}일 중 ${rows.length}일에서 겹친 일정을 찾았어요. 정리한 글을 확인하고(고쳐도 돼요) [반영]을 누르세요.`),
-    h('div.records-wrap', h('table.grid.ai-table',
-      h('thead', h('tr', h('th', ''), h('th', '날짜'), h('th', '지금'), h('th', '정리한 글'))),
-      h('tbody', rows.map((r) => h('tr',
-        h('td.center', h('input', { type: 'checkbox', checked: true, 'aria-label': `${r.date} 반영`, onchange: (e) => (r.on = e.target.checked) })),
-        h('td', `${r.date.slice(5)} (${WEEKDAYS[parseDate(r.date).getDay()]})`),
-        h('td.muted.small.pre', r.before),
-        h('td', h('textarea', { rows: 2, value: r.text, oninput: (e) => (r.text = e.target.value) }))))))));
+    h('div.tidy-list', rows.map((r) => {
+      const ta = h('textarea.tidy-after', { rows: 3, value: r.text, 'aria-label': `${r.date} 정리한 글`, oninput: (e) => { r.text = e.target.value; n.textContent = `${count(r.before)}개 → ${count(r.text)}개`; } });
+      requestAnimationFrame(() => { ta.style.height = 'auto'; ta.style.height = `${ta.scrollHeight + 2}px`; });
+      const n = h('span.muted.small', `${count(r.before)}개 → ${count(r.text)}개`);
+      return h('div.tidy-item',
+        h('label.check.tidy-head', h('input', { type: 'checkbox', checked: true, onchange: (e) => (r.on = e.target.checked) }),
+          h('strong', ` ${r.date.slice(5).replace('-', '/')} (${WEEKDAYS[parseDate(r.date).getDay()]})`), ' ', n),
+        h('div.tidy-label', '정리한 글'), ta,
+        h('details.tidy-before', h('summary', '지금 글 보기'), h('div.pre.small.muted', r.before)));
+    })));
   const ok = await modal('AI 학사일정 중복 정리', body, [{ label: '취소', value: false }, { label: '반영', value: true, primary: true }]);
   if (!ok) return;
   let n = 0;

@@ -146,3 +146,18 @@ test('휴업일·출장·중고 수업일지(수업명/학반/교실) 저장', a
   assert.equal(s2.tripsOn('2028-05-02')[0].place, '교육청');
   assert.equal(s2.work.lessons[0].room, '컴퓨터실');
 });
+
+test('학급요록 명단: 자퇴·전출·퇴학한 학생은 빼고, 적힌 내용이 있으면 남김', async () => {
+  const s = new Store(new LocalBackend());
+  await s.load(2026);
+  s.work.students.push(
+    { id: 'n_1', uid: 'r1', grade: 1, cls: 1, no: 1, name: '가나다' },
+    { id: 'n_2', uid: 'r2', grade: 1, cls: 1, no: 2, name: '라마바', statusLog: [{ date: '2026-06-01', type: '전출' }] },
+    { id: 'n_3', uid: 'r3', grade: 1, cls: 1, no: 3, name: '사아자', statusLog: [{ date: '2026-05-01', type: '자퇴' }] },
+    { id: 'n_4', uid: 'r4', grade: 1, cls: 1, no: 4, name: '차카타', statusLog: [{ date: '2026-05-01', type: '휴학' }] },
+  );
+  const rec = { title: '독서록', cls: '1-1', created: '2026-04-01', entries: { r3: '제출' } };
+  const names = (date) => s.recordStudents('1-1', [rec], date).map((x) => x.name);
+  assert.deepEqual(names('2026-04-15'), ['가나다', '라마바', '사아자', '차카타']);
+  assert.deepEqual(names('2026-07-01'), ['가나다', '사아자', '차카타']); // 전출 빠짐, 자퇴는 적힌 내용이 있어 남음, 휴학은 남음
+});

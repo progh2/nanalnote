@@ -1,9 +1,9 @@
 // 앱 상태 저장소: 학년도 단위로 데이터를 불러오고, 저장 시 변경분(diff)만 백엔드에 반영한다.
 // 저장 버튼(Ctrl+S) 또는 자동 저장 때 변경분만 보낸다. 입력 중인 빈 항목은 화면에 남겨 두고 저장에서만 뺀다.
 
-import { clone, newId, isTempId } from './lib/util.js';
+import { clone, newId, isTempId, today } from './lib/util.js';
 import { splitParagraphs } from './lib/counsel.js';
-import { normStudent, sortStudents, buildIndex, toUid, labelOf, mentionedUids, classKeys, newUid, parseDeptRules, deptOf, resolveRef } from './lib/students.js';
+import { normStudent, sortStudents, buildIndex, toUid, labelOf, mentionedUids, classKeys, newUid, parseDeptRules, deptOf, resolveRef, statusAt } from './lib/students.js';
 import { bellOf, periodList, periodLabel } from './lib/bell.js';
 import { normPerson, sortPeople, mentionedStudentUids, setCohortBase } from './lib/people.js';
 import { tagEntries, tagCounts } from './lib/tags.js';
@@ -157,6 +157,13 @@ export class Store {
   }
   /** 학반(예: '1-2')의 학생들. 빈 값이면 전체 */
   studentsOf(cls) { return this.students().filter((s) => !cls || `${s.grade}-${s.cls}` === cls); }
+  /**
+   * 학급요록 명단: 그 날짜에 자퇴·전출·퇴학으로 떠난 학생은 뺀다.
+   * 단, 요록에 이미 적힌 내용이 있으면 남긴다 (적어 둔 기록이 안 보이게 되지 않도록)
+   */
+  recordStudents(cls, recs, date = today()) {
+    return this.studentsOf(cls).filter((s) => statusAt(s, date).state !== 'gone' || recs.some((r) => String(r.entries?.[s.uid] || '').trim()));
+  }
 
   // ----- 사람·기관 명부 -----
   people() { return sortPeople(this.work.people); }

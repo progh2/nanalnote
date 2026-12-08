@@ -156,7 +156,7 @@ export async function exportAttendance(rows, range) {
 
 /** 학급요록 (제목 단위) */
 export async function exportRecord(store, record) {
-  const studs = store.studentsOf(record.cls || '');
+  const studs = store.recordStudents(record.cls || '', [record]);
   return pack([
     heading(`학급요록 - ${record.title}${record.cls ? ` (${record.cls})` : ''}`, HeadingLevel.HEADING_1),
     p(`등록일 ${record.created}${record.doneDate ? ` · 완료 ${record.doneDate}` : ''}`),

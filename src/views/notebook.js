@@ -4,7 +4,7 @@ import { dayRows, fmtRange, currentRow, EVENING_BASE } from '../lib/bell.js';
 
 const nowHM = () => { const d = new Date(); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 import { splitParagraphs } from '../lib/counsel.js';
-import { tokenizeStudents, studentLabel } from '../lib/students.js';
+import { tokenizeStudents, studentLabel, statusAt } from '../lib/students.js';
 import { studentSelect, classSelect } from './ui.js';
 import { ATT_TYPES, ATT_REASONS, ttCell, courseShort, dday, PRIORITIES, priorityOf, priorityLabel } from '../store.js';
 import { exportDay, fileExt, dlLabel } from '../lib/export.js';
@@ -31,6 +31,9 @@ export function autoGrow(el) {
   requestAnimationFrame(fit);
   return el;
 }
+
+/** 학급요록: 떠난 학생인데 적힌 내용이 있어 남은 경우 작은 표시 */
+const goneTag = (st, date) => { const { state, ev } = statusAt(st, date); return state === 'gone' ? h('span.muted.small', ` (${ev.type})`) : null; };
 
 const card = (title, extra, ...body) => h('section.card', h('div.card-head', h('h2', title), extra), ...body);
 
@@ -591,7 +594,7 @@ export function renderNotebook(app) {
               store.work.records = store.work.records.filter((x) => x !== r); store.markDirty(); drawRecords();
             } }, '✕')),
           h('div.muted.small', `등록 ${r.created}`))))),
-        h('tbody', store.studentsOf(cls).map((st) => h('tr', h('th.sticky', studentLabel(st)), list.map((r) => h('td',
+        h('tbody', store.recordStudents(cls, list, date).map((st) => h('tr', h('th.sticky', studentLabel(st), goneTag(st, date)), list.map((r) => h('td',
           h('input', { value: r.entries?.[st.uid] || '', 'aria-label': `${r.title} ${studentLabel(st)}`, oninput: (e) => { (r.entries ||= {})[st.uid] = e.target.value; store.markDirty(); } }))))))))));
     if (!recs.length) recWrap.append(h('p.muted.small', '진행 중인 요록이 없습니다. 대상 학반을 고르고 [+ 새 요록]으로 제출물·과제 확인표를 만들어 보세요.'));
   };

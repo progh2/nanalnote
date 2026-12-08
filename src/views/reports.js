@@ -208,7 +208,7 @@ function records(app) {
     groups.length ? h('div.chips', groups.map((g) => h(`button.chip-btn${`${g.title}\u0000${g.cls}` === app.recordKey ? '.active' : ''}`, { onclick: () => { app.recordKey = `${g.title}\u0000${g.cls}`; app.render(); } }, g.title, g.cls ? h('small', ` ${g.cls}`) : null))) : h('p.muted', '작성된 학급요록이 없습니다.'),
     recs.length ? h('div.records-wrap', h('table.grid.records',
       h('thead', h('tr', h('th.sticky', '학생'), recs.map((r) => h('th', `${r.created}${r.doneDate ? ' ✓' : ''}`, h('button.icon-btn', { title: `${dlLabel('')} 다운로드`, onclick: async () => downloadBlob(await exportRecord(store, r), `학급요록_${r.title}_${r.created}.${fileExt()}`) }, '⬇'))))),
-      h('tbody', store.studentsOf(cls).map((x) => h('tr', h('th.sticky', studentLabel(x)), recs.map((r) => h('td', r.entries?.[x.uid] || ''))))))) : null);
+      h('tbody', store.recordStudents(cls, recs).map((x) => h('tr', h('th.sticky', studentLabel(x)), recs.map((r) => h('td', r.entries?.[x.uid] || ''))))))) : null);
 }
 
 // ---------- 출장 ----------

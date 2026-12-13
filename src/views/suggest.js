@@ -33,7 +33,7 @@ const MAX = 8;
 const MAX_SEARCH = 20; // 점(... .... .....)으로 찾을 때는 더 많이
 
 /** textarea 안 글자 위치의 화면 좌표 (같은 모양의 보이지 않는 div 로 잰다) */
-function caretXY(ta, index) {
+export function caretXY(ta, index) {
   const cs = getComputedStyle(ta);
   const div = document.createElement('div');
   for (const p of ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft',

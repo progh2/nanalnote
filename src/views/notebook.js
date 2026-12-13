@@ -12,7 +12,7 @@ import { showStudentCounsel } from './students.js';
 import { extractTags, tagNodes } from '../lib/tags.js';
 import { splitSections, renderMd, toggleTodo } from '../lib/notemd.js';
 import { openTag } from './tags.js';
-import { attachStudentSuggest } from './suggest.js';
+import { attachStudentSuggest, caretXY } from './suggest.js';
 import { mentionInline } from './mentions.js';
 import { dayEvents } from '../lib/contests.js';
 import { openContest } from './contests.js';
@@ -24,12 +24,32 @@ import { bodyMap } from './bodymap.js';
 import { aiReady } from '../lib/ai.js';
 import { aiTidySchedule } from './docs.js';
 
-/** textarea 높이 자동 조절 */
+/**
+ * textarea 높이 자동 조절
+ * - 재려고 높이를 잠깐 'auto' 로 줄이면 페이지가 짧아져 브라우저가 스크롤을 위로 당겨 버린다 → 스크롤 자리를 되돌린다
+ * - 글이 길어져 쓰는 줄이 화면(휴대폰은 키보드 위) 아래로 내려가면 그만큼 화면을 올려 준다
+ */
 export function autoGrow(el) {
-  const fit = () => { el.style.height = 'auto'; el.style.height = el.scrollHeight + 2 + 'px'; };
+  const fit = (e) => {
+    const x = window.scrollX, y = window.scrollY;
+    el.style.height = 'auto';
+    el.style.height = el.scrollHeight + 2 + 'px';
+    if (window.scrollY !== y || window.scrollX !== x) window.scrollTo(x, y);
+    if (e && document.activeElement === el) keepCaretVisible(el);
+  };
   el.addEventListener('input', fit);
-  requestAnimationFrame(fit);
+  requestAnimationFrame(() => fit());
   return el;
+}
+
+function keepCaretVisible(el) {
+  const vv = window.visualViewport;
+  const top = vv ? vv.offsetTop : 0;
+  const bottom = top + (vv ? vv.height : window.innerHeight);
+  const { y } = caretXY(el, el.selectionEnd ?? el.value.length); // 커서 줄의 아래쪽 (화면 좌표)
+  const lh = parseFloat(getComputedStyle(el).lineHeight) || 24;
+  if (y > bottom - 12) window.scrollBy(0, y - bottom + lh + 12);
+  else if (y - lh < top + 8) window.scrollBy(0, y - lh - top - 8 - lh);
 }
 
 /** 학급요록: 떠난 학생인데 적힌 내용이 있어 남은 경우 작은 표시 */

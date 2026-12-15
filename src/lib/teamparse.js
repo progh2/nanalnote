@@ -92,6 +92,7 @@ export function normTeams(list) {
 
 /** 팀 메모: "팀장 홍길동 · 지도교사 김교사 선생님" */
 export function teamMemo(t, label = (m) => m.name) {
-  const leader = t.members.find((m) => m.leader);
+  // 개인 참가(한 명)는 팀장이 따로 없으니 적지 않는다
+  const leader = t.members.length > 1 ? t.members.find((m) => m.leader) : null;
   return [leader ? `팀장 ${label(leader)}` : '', t.teacher ? `지도교사 ${t.teacher} 선생님` : ''].filter(Boolean).join(' · ');
 }

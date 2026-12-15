@@ -249,7 +249,7 @@ async function rosterPreview(app, c, teams) {
         h('label.small', '지도교사 ', h('input.roster-teacher', { value: r.teacher, placeholder: '없음', oninput: (e) => (r.teacher = e.target.value) }))),
       h('ul.roster-members', r.members.map((m) => h(`li.st-${m.state}`,
         h('span.roster-mark', { title: STATE[m.state][1] }, STATE[m.state][0]), ' ',
-        m.leader ? h('span.chip', '팀장') : null, ' ',
+        m.leader && r.members.length > 1 ? h('span.chip', '팀장') : null, ' ',
         h('strong', `${m.no} ${m.name}`),
         m.state === 'nameDiff' || m.state === 'byName' ? h('span.muted.small', ` → 명단: ${m.st.studentNo} ${m.st.name}`) : null,
         m.st && used.get(m.st.uid) > 1 ? h('span.muted.small', ' · 다른 팀에도 있어요') : null,

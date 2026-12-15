@@ -25,6 +25,8 @@ test('참가 명단 규칙 읽기: 팀·팀장·지도교사·팀원·연락처'
   assert.deepEqual(teams[2].members.map((m) => m.no), ['2110', '2202', '2303']);
   assert.deepEqual(teams[3].members, [{ no: '2401', name: '문가온', email: 'gaon@example.com', leader: true }]);
   assert.equal(teamMemo(teams[0]), '팀장 홍길동 · 지도교사 김교사 선생님');
+  assert.equal(teamMemo(teams[3]), ''); // 개인 참가: 팀장 없음
+  assert.equal(teamMemo({ ...teams[3], teacher: '김교사' }), '지도교사 김교사 선생님');
 });
 
 test('AI 결과 다듬기와 전화번호 모양', () => {

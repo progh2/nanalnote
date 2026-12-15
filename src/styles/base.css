@@ -987,3 +987,9 @@ table.lessons tr.drop-on td { background: var(--highlight) !important; }
 .roster-members .st-missing .roster-mark { color: var(--danger); }
 .roster-contact { margin-left: 1.6em; display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: calc(12px * var(--fs, 1)); color: var(--muted); }
 .roster-new { color: var(--ok); }
+.stu-pop { display: flex; flex-direction: column; gap: 14px; min-width: min(560px, 80vw); }
+.stu-pop-head { display: flex; gap: 14px; align-items: flex-start; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+.stu-pop-sec h3, .stu-pop .card h2 { margin: 0 0 6px; font-size: calc(15px * var(--fs, 1)); }
+.stu-pop-sec .card-head { margin: 0; }
+.stu-pop .card { box-shadow: none; border: 0; padding: 0; margin: 0; background: transparent; }
+.stu-pop-list { margin: 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: 3px; font-size: calc(13.5px * var(--fs, 1)); }

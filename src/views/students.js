@@ -9,7 +9,8 @@ import { openStudentImport, STUDENT_TEMPLATE } from './import.js';
 import { studentActivitiesCard } from './contests.js';
 import { createSheet } from './sheet.js';
 import { openPastImport } from './pastimport.js';
-import { relationsBox } from './relations.js';
+import { relationsBox, refInfo } from './relations.js';
+import { relationsOf } from '../lib/relations.js';
 import { normPerson, cohortOf } from '../lib/people.js';
 import { xlsxBlob } from '../lib/xlsx.js';
 
@@ -20,15 +21,73 @@ function counselList(items, onGo) {
     h('p', c.text))));
 }
 
-/** 상담 내역 조회 창 (교사수첩에서 학생 이름 클릭 시) */
+/**
+ * 학생 정보 창 (교사수첩·검색 등에서 학번·이름을 누르면): 학생관리 정보 요약 + 상담 일지 + 출결 + 대회·활동 + 학급요록
+ * 고치는 것은 [학생관리에서 열기] 로. 연락처는 교실 화면에 드러나지 않게 눌렀을 때만 보인다.
+ */
 export async function showStudentCounsel(app, uid) {
-  const label = app.store.label(uid);
-  let goDate = null;
-  const body = h('div',
-    h('div.row', h('button.small', { onclick: async () => downloadBlob(await exportCounsel(label, app.store.counselFor(uid)), `상담일지_${label}.${fileExt()}`) }, dlLabel() + ' 다운로드')),
-    counselList(app.store.counselFor(uid), (d) => { goDate = d; document.querySelector('.modal-overlay')?.click(); }));
-  await modal(`${label} 학생 상담 일지`, body);
-  if (goDate) { app.tab = 'notebook'; await app.setDate(goDate); app.render(); }
+  const { store } = app;
+  const st = store.work.students.find((s) => s.uid === uid);
+  const label = store.label(uid);
+  let after = null; // 창을 닫은 뒤 할 일 (날짜 이동·다른 메뉴 열기)
+  const close = () => document.querySelector('.modal-overlay')?.click();
+  const go = (fn) => { after = fn; close(); };
+  const counsel = store.counselFor(uid);
+
+  let info = null;
+  if (st) {
+    const ey = entryYearOf(st, store.year);
+    const { state, ev } = statusAt(st, app.date);
+    const facts = [classKey(st) ? `${classKey(st)}반` : '', store.dept(st), ey ? `${ey} 입학${cohortOf(ey) ? ` (${cohortOf(ey)}기)` : ''}` : '', st.gender || ''].filter(Boolean);
+    const rels = relationsOf(store.work.relations, `s:${uid}`, (ref) => refInfo(app, ref)?.gender || '');
+    const contact = h('div.stu-pop-contact');
+    const drawContact = (open) => fill(contact, open
+      ? h('div.row', { style: { margin: 0, gap: '10px' } },
+        st.phone ? h('a', { href: `tel:${st.phone.replace(/[^\d+]/g, '')}` }, `☎ ${st.phone}`) : h('span.muted.small', '전화번호 없음'),
+        st.email ? h('a', { href: `mailto:${st.email}` }, `✉ ${st.email}`) : null,
+        h('button.small', { onclick: () => drawContact(false) }, '가리기'))
+      : st.phone || st.email ? h('button.small', { onclick: () => drawContact(true) }, '📇 연락처 보기') : null);
+    drawContact(false);
+    info = h('div.stu-pop-head',
+      avatar(app, st, 72),
+      h('div.col', { style: { gap: '4px', flex: 1, minWidth: 0 } },
+        h('div', h('strong', studentLabel(st)), facts.length ? h('span.muted.small', ` · ${facts.join(' · ')}`) : null),
+        state !== 'active' || st.leaving?.type ? h('div.small', state !== 'active' ? h('span.chip', `${ev?.type || STATE_LABEL[state] || state}${ev ? ` ${ev.date}` : ''}`) : null, ' ',
+          st.leaving?.type ? h('span.chip', `${st.leaving.type} 예정${st.leaving.date ? ` ${st.leaving.date}` : ''}`) : null) : null,
+        rels.length ? h('div.small', rels.map((r, i) => {
+          const o = refInfo(app, r.other);
+          return [i ? ' · ' : '', `${r.label} `, o?.open ? h('button.link', { onclick: () => go(o.open) }, o.name) : (o?.name || '')];
+        })) : null,
+        contact,
+        h('div.row', { style: { margin: '2px 0 0' } },
+          h('button.small', { onclick: () => go(() => { app.selectedStudent = uid; app.stuTable = false; app.tab = 'students'; app.render(); scrollToDetail('.stu-detail'); }) }, '학생관리에서 열기'))));
+  }
+
+  const att = store.work.attendance.filter((a) => a.student === uid).sort((a, b) => b.date.localeCompare(a.date));
+  const attCount = {};
+  for (const a of att) attCount[a.type] = (attCount[a.type] || 0) + 1;
+  const recs = store.work.records.filter((r) => (r.entries?.[uid] || '').trim());
+  const toDate = (d) => go(async () => { app.tab = 'notebook'; await app.setDate(d); app.render(); });
+
+  // 대회·활동 카드 안의 링크를 누르면 창을 닫고 그쪽으로
+  const acts = studentActivitiesCard(app, uid);
+  acts.addEventListener('click', (e) => { if (e.target.closest('button')) setTimeout(close, 0); });
+
+  const body = h('div.stu-pop',
+    info,
+    h('section.stu-pop-sec',
+      h('div.card-head', h('h3', `상담 일지 (${counsel.length})`),
+        counsel.length ? h('button.small', { onclick: async () => downloadBlob(await exportCounsel(label, counsel), `상담일지_${label}.${fileExt()}`) }, dlLabel() + ' 다운로드') : null),
+      counselList(counsel, toDate)),
+    h('section.stu-pop-sec',
+      h('h3', `출결 (${att.length})`, att.length ? h('span.muted.small', ` ${Object.entries(attCount).map(([k, n]) => `${k} ${n}`).join(' · ')}`) : null),
+      att.length ? h('ul.stu-pop-list', att.slice(0, 8).map((a) => h('li', h('button.link', { onclick: () => toDate(a.date) }, koDate(a.date)), ` ${a.type}${a.reason ? ` · ${a.reason}` : ''}${a.note ? ` · ${a.note}` : ''}`)),
+        att.length > 8 ? h('li.muted.small', `외 ${att.length - 8}건 — 학생관리에서 모두 볼 수 있어요`) : null) : h('p.muted.small', '출결 특이사항이 없습니다.')),
+    acts,
+    recs.length ? h('section.stu-pop-sec', h('h3', `학급요록 (${recs.length})`),
+      h('ul.stu-pop-list', recs.map((r) => h('li', h('strong', r.title), h('span.muted.small', ` ${r.created}`), ` ${r.entries[uid]}`)))) : null);
+  await modal(`${label} 학생`, body);
+  if (after) await after();
 }
 
 function pickFiles(accept) {

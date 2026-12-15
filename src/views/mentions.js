@@ -48,7 +48,7 @@ export function mentionInline(app, { onTag = defaultOnTag(app), activeTag = null
   const { store } = app;
   return (s) => tokenizeMentions(s, store.work.students, store.work.people).flatMap((t) => {
     if (t.uid) {
-      return [h('button.name-link', { onclick: (e) => { e.stopPropagation(); showStudentCounsel(app, t.uid); }, title: `${store.label(t.uid)} 상담 모아보기` }, t.text)];
+      return [h('button.name-link', { onclick: (e) => { e.stopPropagation(); showStudentCounsel(app, t.uid); }, title: `${store.label(t.uid)} 학생 정보·상담 보기` }, t.text)];
     }
     if (t.pid) {
       const p = store.person(t.pid);

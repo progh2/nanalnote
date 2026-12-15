@@ -1,6 +1,6 @@
 // 대회·활동 탭: 대회·공모전·프로그램 목록과 상세(개요·일정·자료·참가 학생/팀·단계별 결과·수상·수료)
 import { h, fill, newId, toast, confirmDialog, modal, downloadBlob, koDate, today, pickFile } from '../lib/util.js';
-import { KINDS, RESULTS, AWARDS, STAGE_PRESETS, STATUS, FILES_FOLDER, stageId, spanOf, contestStatus, nextEvent, awardCount, contestSheets, resultText, activityRows, ACTIVITY_HEAD, activityRowCells } from '../lib/contests.js';
+import { KINDS, DEFAULT_KIND, thumbOf, RESULTS, AWARDS, STAGE_PRESETS, STATUS, FILES_FOLDER, stageId, spanOf, contestStatus, nextEvent, awardCount, contestSheets, resultText, activityRows, ACTIVITY_HEAD, activityRowCells } from '../lib/contests.js';
 import { studentLabel, resolveRef, cleanNo } from '../lib/students.js';
 import { parseTeamsLocal, normTeams, teamMemo } from '../lib/teamparse.js';
 import { loadAI, aiReady, parseTeamsAI } from '../lib/ai.js';
@@ -8,6 +8,9 @@ import { renderMd } from '../lib/notemd.js';
 import { xlsxBlob } from '../lib/xlsx.js';
 import { mentionInline } from './mentions.js';
 import { scrollToDetail } from './ui.js';
+import { pdfToImages } from '../lib/docfiles.js';
+import { resizeImage } from '../lib/photos.js';
+import { isDesktop } from '../lib/desktop.js';
 import { attachStudentSuggest } from './suggest.js';
 import { createSheet } from './sheet.js';
 import { summaryBlock, stagesBlock, resourcesBlock, projectsOf, sheetLinks } from './projectparts.js';
@@ -44,7 +47,7 @@ export function renderContests(app) {
   const sel = list.find((c) => c.id === v.sel) || null;
 
   const add = () => {
-    const c = { id: newId(), name: '새 대회', kind: '대회', start: '', end: '', stages: [], entries: [] };
+    const c = { id: newId(), name: '새 대회', kind: DEFAULT_KIND, start: '', end: '', stages: [], entries: [] };
     store.work.contests.push(c);
     store.markDirty();
     v.sel = c.id;
@@ -70,7 +73,7 @@ export function renderContests(app) {
       const people = new Set((c.entries || []).flatMap((e) => e.members || [])).size;
       const aw = awardCount(c);
       return h(`li${c.id === v.sel ? '.active' : ''}${st === 'done' ? '.done' : ''}`, { onclick: () => { v.sel = c.id; app.render(); scrollToDetail('.contests-page > section.card:last-child'); } },
-        h('div.contest-li-top', h(`span.kind-badge.k-${KINDS.indexOf(c.kind)}`, c.kind || '대회'), h('strong', c.name || '(이름 없음)'),
+        h('div.contest-li-top', h(`span.kind-badge.k-${KINDS.indexOf(c.kind)}`, c.kind || DEFAULT_KIND), h('strong', c.name || '(이름 없음)'),
           nx && st !== 'done' ? h(`span.due-btn${ddClass(nx.n)}`, { title: `${nx.label} ${nx.date}` }, dd(nx.n)) : null),
         h('div.muted.small', [sp.start || sp.end ? `${sp.start ? koDate(sp.start).replace(/\s*\(.\)/, '') : ''} ~ ${sp.end ? koDate(sp.end).replace(/\s*\(.\)/, '') : ''}` : '기간 미정',
           nx && st !== 'done' ? `다음: ${nx.label}` : STATUS[st], people ? `${people}명` : '', aw ? `🏆 ${aw}` : ''].filter(Boolean).join(' · ')));
@@ -163,10 +166,12 @@ function detail(app, c) {
     h('p.muted.small.sheet-help', '스프레드시트처럼 칸을 눌러 바로 쓰고, 엑셀·구글 시트에서 복사한 표를 Ctrl+V 로 붙여 넣을 수 있어요. 학생 칸은 "20101 20102"처럼 학번이나 이름을 쉼표·띄어쓰기로. 줄 번호를 눌러 고른 뒤 Delete 로 줄 지우기, Ctrl+Z 되돌리기. ', sheet.statusEl),
     sheet);
 
+  const certCard = certBlock(app, c);
+
   const st = contestStatus(c, t);
   const nx = nextEvent(c, t);
   return h('section.card.contest-detail',
-    h('div.card-head', h('h2', `${c.kind || '대회'} · ${STATUS[st]}`, nx && st !== 'done' ? h(`span.due-btn${ddClass(nx.n)}`, `${nx.label} ${dd(nx.n)}`) : null),
+    h('div.card-head', h('h2', `${c.kind || DEFAULT_KIND} · ${STATUS[st]}`, nx && st !== 'done' ? h(`span.due-btn${ddClass(nx.n)}`, `${nx.label} ${dd(nx.n)}`) : null),
       h('div.row', { style: { margin: 0, gap: '6px' } },
         h('button.small', { onclick: () => { app.contestView.sel = ''; app.render(); } }, '닫기'),
         h('button.small.danger', { onclick: async () => {
@@ -178,7 +183,116 @@ function detail(app, c) {
     summaryCard,
     stagesCard,
     resCard,
-    entriesCard);
+    entriesCard,
+    certCard);
+}
+
+// ----- 상장·증빙: 참가 줄마다 파일(PDF·사진) 올리기, 썸네일 -----
+const CERT_ACCEPT = 'application/pdf,image/*';
+const THUMB_SIZE = 480;
+
+/** 첫 쪽(또는 사진)을 작은 그림으로 */
+async function makeThumb(file) {
+  if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf') {
+    const { images } = await pdfToImages(file, { maxPages: 1, longSide: THUMB_SIZE });
+    return images[0] || null;
+  }
+  if ((file.type || '').startsWith('image/')) return resizeImage(file, THUMB_SIZE, 0.82, 'image/jpeg');
+  return null;
+}
+
+const entryName = (store, e) => e.team || (e.members || []).map((u) => store.label(u)).join(', ') || '(이름 없음)';
+
+/** 상장 파일 올리기 → 파일 이름들 */
+async function uploadCerts(app, c, e, files) {
+  const { store } = app;
+  if (!store.backend.putFile) { toast('이 저장소는 파일을 지원하지 않습니다.', 'error'); return; }
+  e.certs ||= [];
+  let n = 0;
+  for (const file of files) {
+    const ext = (file.name.match(/\.[^.]+$/)?.[0] || '').toLowerCase();
+    const name = `${safe(c.name)}_${safe(entryName(store, e))}_상장_${Date.now().toString(36)}${n}${ext}`;
+    toast(`상장을 올리는 중… (${n + 1}/${files.length})`);
+    try {
+      await store.backend.putFile(store.year, FILES_FOLDER, name, file);
+      try { const th = await makeThumb(file); if (th) await store.backend.putFile(store.year, FILES_FOLDER, thumbOf(name), th); } catch { /* 썸네일은 없어도 됨 */ }
+      e.certs.push(name);
+      n++;
+    } catch (err) { toast(`올리지 못했습니다: ${err.message}`, 'error'); }
+  }
+  if (n) { store.markDirty(); await app.save({ silent: true }); toast(`상장 ${n}개를 올렸어요.`, 'ok'); }
+}
+
+/** 썸네일 하나 (누르면 크게 보기) */
+export function certThumb(app, c, e, file, { onDelete, size = 'normal' } = {}) {
+  const { store } = app;
+  const box = h(`button.cert-thumb${size === 'small' ? '.small' : ''}`, { type: 'button', title: '크게 보기', onclick: () => viewCert(app, c, e, file, onDelete) },
+    h('span.cert-ph', /\.pdf$/i.test(file) ? 'PDF' : '🏅'));
+  store.backend.fileUrl?.(store.year, FILES_FOLDER, thumbOf(file)).then((url) => {
+    if (url) fill(box, h('img', { src: url, alt: `${entryName(store, e)} 상장`, loading: 'lazy', onerror: (ev) => ev.target.remove() }));
+  }).catch(() => {});
+  return box;
+}
+
+/** 크게 보기: 사진은 그대로, PDF 는 썸네일 + 열기·받기 */
+export async function viewCert(app, c, e, file, onDelete) {
+  const { store } = app;
+  const url = await store.backend.fileUrl?.(store.year, FILES_FOLDER, file).catch(() => null);
+  if (!url) { toast('파일을 찾지 못했어요.', 'error'); return; }
+  const pdf = /\.pdf$/i.test(file);
+  const thumbUrl = pdf ? await store.backend.fileUrl?.(store.year, FILES_FOLDER, thumbOf(file)).catch(() => null) : null;
+  const big = h('div.cert-view', pdf
+    ? (thumbUrl ? h('img', { src: thumbUrl, alt: '상장 첫 쪽' }) : h('p.muted', 'PDF 파일입니다.'))
+    : h('img', { src: url, alt: '상장' }));
+  const act = await modal(`${c.name} · ${entryName(store, e)}${e.award ? ` · ${e.award}` : ''}`, big, [
+    ...(onDelete ? [{ label: '지우기', value: 'del' }] : []),
+    ...(pdf && !isDesktop() ? [{ label: '새 창으로 열기', value: 'open' }] : []),
+    { label: '받기', value: 'get' },
+    { label: '닫기', value: null, primary: true },
+  ]);
+  if (act === 'open') window.open(url, '_blank', 'noopener');
+  if (act === 'get') downloadBlob(await (await fetch(url)).blob(), file);
+  if (act === 'del' && (await confirmDialog('상장 지우기', '이 상장 파일을 지울까요?', '지우기'))) onDelete();
+}
+
+function certBlock(app, c) {
+  const { store } = app;
+  const wrap = h('div.cert-list');
+  const draw = () => {
+    const list = (c.entries || []).filter((e) => e.team || e.members?.length);
+    // 수상한 줄 먼저
+    list.sort((a, b) => (b.award ? 1 : 0) - (a.award ? 1 : 0));
+    fill(wrap, ...(list.length ? list.map((e) => {
+      const input = h('input', { type: 'file', multiple: true, accept: CERT_ACCEPT, style: { display: 'none' },
+        onchange: async (ev) => { const fl = [...ev.target.files]; ev.target.value = ''; if (fl.length) { await uploadCerts(app, c, e, fl); draw(); } } });
+      const del = (file) => async () => {
+        try { await store.backend.deleteFile?.(store.year, FILES_FOLDER, file); await store.backend.deleteFile?.(store.year, FILES_FOLDER, thumbOf(file)); } catch { /* 이미 없음 */ }
+        e.certs = (e.certs || []).filter((x) => x !== file);
+        if (!e.certs.length) delete e.certs;
+        store.markDirty(); await app.save({ silent: true }); draw();
+      };
+      const row = h('div.cert-row',
+        h('div.cert-who', h('strong', entryName(store, e)), e.award ? h('span.award', ` 🏆 ${e.award}`) : null,
+          e.team && e.members?.length ? h('div.muted.small', e.members.map((u) => store.label(u)).join(', ')) : null),
+        h('div.cert-thumbs', ...(e.certs || []).map((f) => certThumb(app, c, e, f, { onDelete: del(f) })),
+          input, h('button.small.cert-add', { type: 'button', title: 'PDF 나 사진(스캔·촬영)을 고르거나 여기로 끌어다 놓으세요', onclick: () => input.click() }, '+ 상장')));
+      // 끌어다 놓기
+      row.addEventListener('dragover', (ev) => { ev.preventDefault(); row.classList.add('drop'); });
+      row.addEventListener('dragleave', () => row.classList.remove('drop'));
+      row.addEventListener('drop', async (ev) => {
+        ev.preventDefault(); row.classList.remove('drop');
+        const fl = [...(ev.dataTransfer?.files || [])].filter((f) => /pdf|image/.test(f.type) || /\.pdf$/i.test(f.name));
+        if (fl.length) { await uploadCerts(app, c, e, fl); draw(); }
+      });
+      return row;
+    }) : [h('p.muted.small', '참가 줄을 먼저 넣으면 줄마다 상장을 올릴 수 있어요.')]));
+  };
+  draw();
+  const n = (c.entries || []).reduce((k, e) => k + (e.certs?.length || 0), 0);
+  return h('div.contest-block',
+    h('div.card-head', { style: { margin: '18px 0 8px' } }, h('h3', { style: { margin: 0 } }, `🏅 상장·증빙${n ? ` (${n})` : ''}`)),
+    h('p.muted.small', '수상 상장이나 수료증을 PDF·사진으로 올려 두세요. 첫 쪽을 작은 그림으로 만들어 보여 줘요. 학생관리와 학생 정보 창의 대회·활동에서도 보여요.'),
+    wrap);
 }
 
 // ----- 참가 명단 붙여넣기: 글 → (AI 또는 규칙) → 미리 보기 → 참가 줄·학생 연락처 -----
@@ -320,7 +434,8 @@ export function studentActivitiesCard(app, uid) {
       return h('li',
         h('button.link', { onclick: () => openContest(app, c.id) }, c.name), ' ', h('span.muted.small', `${c.kind || ''} · ${[sp.start, sp.end].filter(Boolean).join(' ~ ')}`),
         h('div.small', [e.team ? `팀 ${e.team}` : '', resultText(c, e), c.completion ? (e.done ? '수료' : '미수료') : ''].filter(Boolean).join(' · '),
-          e.award ? h('strong.award', ` 🏆 ${e.award}`) : null));
+          e.award ? h('strong.award', ` 🏆 ${e.award}`) : null),
+        e.certs?.length ? h('div.cert-thumbs', e.certs.map((f) => certThumb(app, c, e, f, { size: 'small' }))) : null);
     })) : projects.length ? null : h('p.muted', '참가한 대회·활동이 없습니다.'),
     projects.length ? h('div.chips', { style: { marginTop: '6px' } }, projects.map((x) => h('button.chip-btn', { onclick: () => { app.tagView = { ...(app.tagView || {}), tag: x.tag, type: '' }; app.tab = 'tags'; app.render(); } }, `#${x.tag}${x.role ? ` · ${x.role}` : ''}`))) : null);
 }

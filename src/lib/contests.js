@@ -1,8 +1,14 @@
 // 대회·활동: 대회·공모전·프로그램(캠프·연수 등)과 참가 학생·팀, 단계(예선·본선…)별 결과, 수상, 수료
 // 레코드: { id, name, kind, host, start, end, summary, completion(수료 관리), links:[{title,url}], files:[{title,file,uploaded}],
-//           stages:[{id,name,start,end,memo}], entries:[{id,team,members:[uid],results:{stageId:결과},award,done,memo}] }
+//           stages:[{id,name,start,end,memo}], entries:[{id,team,members:[uid],results:{stageId:결과},award,done,memo,certs:[파일]}] }
+// certs: 상장·증빙 파일 이름 (대회·활동자료 폴더, 썸네일은 thumbOf(파일))
 
-export const KINDS = ['대회', '공모전', '프로그램', '기타'];
+export const KINDS = ['대회·공모전', '프로그램', '기타'];
+export const DEFAULT_KIND = KINDS[0];
+/** 예전 종류(대회·공모전 따로) → 합친 이름 */
+export const normKind = (k) => (!k || k === '대회' || k === '공모전' ? DEFAULT_KIND : k);
+/** 상장 파일의 썸네일 이름 (같은 폴더) */
+export const thumbOf = (file) => `${String(file).replace(/\.[^.]+$/, '')}_thumb.jpg`;
 export const RESULTS = ['참가', '통과', '탈락', '불참'];
 export const AWARDS = ['대상', '최우수상', '우수상', '장려상', '금상', '은상', '동상', '입선', '특별상', '참가상'];
 export const STAGE_PRESETS = ['접수', '예선', '본선', '결선', '시상식', '수료식'];

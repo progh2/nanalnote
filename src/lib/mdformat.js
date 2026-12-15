@@ -12,6 +12,7 @@
 //   {학년도}학년도/일지/YYYY-MM-DD.md   하루치 수업일지·학생출결·상담일지
 
 import { encodeCells, decodeCells, partsOf } from './body.js';
+import { normKind } from './contests.js';
 import { splitParagraphs } from './counsel.js';
 import { buildIndex, labelOf, newUid, sortStudents, logToText, textToLog, leavingToText, textToLeaving, flagsToText, textToFlags } from './students.js';
 import { normPerson, sortPeople, mentionedStudentUids, KINDS } from './people.js';
@@ -245,7 +246,7 @@ export function serialize(year, input) {
     for (const c of cs) {
       const stages = c.stages || [];
       parts.push(`## ${oneLine(c.name)}`, '',
-        `- 종류: ${c.kind || '대회'}`,
+        `- 종류: ${normKind(c.kind)}`,
         ...(c.host ? [`- 주최: ${oneLine(c.host)}`] : []),
         ...(c.start || c.end ? [`- 기간: ${c.start || ''} ~ ${c.end || ''}`] : []),
         ...(c.completion ? ['- 수료 관리: 예'] : []),
@@ -255,8 +256,9 @@ export function serialize(year, input) {
       if ((c.summary || '').trim()) parts.push('### 개요', '', escBlock(c.summary), '');
       if (stages.length) parts.push('### 일정', '', table(['단계', '시작', '끝', '메모'], stages.map((x) => [x.name, x.start || '', x.end || '', x.memo || ''])), '');
       if ((c.entries || []).length) {
-        parts.push('### 참가', '', table(['팀', '학생', ...stages.map((x) => x.name), '수상', ...(c.completion ? ['수료'] : []), '메모'],
-          c.entries.map((e) => [e.team || '', (e.members || []).map(lab).join(', '), ...stages.map((x) => e.results?.[x.id] || ''), e.award || '', ...(c.completion ? [e.done ? 'O' : ''] : []), e.memo || ''])), '');
+        const certs = c.entries.some((e) => e.certs?.length);
+        parts.push('### 참가', '', table(['팀', '학생', ...stages.map((x) => x.name), '수상', ...(c.completion ? ['수료'] : []), '메모', ...(certs ? ['상장'] : [])],
+          c.entries.map((e) => [e.team || '', (e.members || []).map(lab).join(', '), ...stages.map((x) => e.results?.[x.id] || ''), e.award || '', ...(c.completion ? [e.done ? 'O' : ''] : []), e.memo || '', ...(certs ? [(e.certs || []).join(', ')] : [])])), '');
       }
     }
     files.set(`${dir}/${FILES.contests}`, parts.join('\n'));
@@ -444,13 +446,13 @@ export function parse(year, files, makeId) {
   const ctt = get(FILES.contests);
   if (ctt != null) {
     for (const sec of sections(ctt).slice(1)) {
-      const c = { id: makeId(), name: sec.title, kind: '대회', links: [], files: [], stages: [], entries: [] };
+      const c = { id: makeId(), name: sec.title, kind: normKind(''), links: [], files: [], stages: [], entries: [] };
       const subs = sections(sec.lines.join('\n'), 3);
       for (const l of subs[0]?.lines || []) {
         const m = l.match(/^-\s*([^:]+):\s*(.*)$/);
         if (!m) continue;
         const [k, v] = [m[1].trim(), m[2].trim()];
-        if (k === '종류') c.kind = v;
+        if (k === '종류') c.kind = normKind(v);
         else if (k === '주최') c.host = fromOneLine(v);
         else if (k === '기간') { const [a, b] = v.split('~').map((x) => x.trim()); if (a) c.start = a; if (b) c.end = b; }
         else if (k === '수료 관리') c.completion = /^(예|o|y|yes|true)$/i.test(v);
@@ -466,6 +468,8 @@ export function parse(year, files, makeId) {
             const e = { id: makeId(), team: r['팀'] || '', members: (r['학생'] || '').split(/\s*,\s*/).map((x) => x.trim()).filter(Boolean), results: {}, award: r['수상'] || '', memo: r['메모'] || '' };
             for (const st of c.stages) if ((r[st.name] || '').trim()) e.results[st.id] = r[st.name].trim();
             if (c.completion && /^(o|예|수료|y|yes|true|✓)$/i.test((r['수료'] || '').trim())) e.done = true;
+            const certs = (r['상장'] || '').split(/\s*,\s*/).map((x) => x.trim()).filter(Boolean);
+            if (certs.length) e.certs = certs;
             c.entries.push(e);
           }
         }

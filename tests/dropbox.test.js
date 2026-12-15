@@ -53,11 +53,11 @@ const sample = {
   health: [{ id: 'hl1', date: '2026-03-02', sleep: 430, bed: '23:40', wake: '06:50', sleepScore: 81, steps: 8120, exercise: 30, stress: 42, weight: 64.2 }, { id: 'hl2', date: '2026-03-03', steps: 0 }],
   // 대회·활동: 시작일 순
   contests: [
-    { id: 'ct1', name: 'SW 공모전 | 2026', kind: '공모전', host: '과학기술정보통신부', start: '2026-05-01', end: '2026-11-20', completion: true,
+    { id: 'ct1', name: 'SW 공모전 | 2026', kind: '대회·공모전', host: '과학기술정보통신부', start: '2026-05-01', end: '2026-11-20', completion: true,
       summary: '## 목적\n- 소프트웨어 문제 해결 #공모전\n# 제목처럼 보이는 줄',
       links: [{ title: '공식 | 사이트', url: 'https://example.com/a?b=1|2' }], files: [{ title: '포스터', file: '2026_포스터.png', uploaded: '2026-05-01' }],
       stages: [{ id: 'st_1', name: '예선', start: '2026-09-01', end: '2026-09-30', memo: '온라인' }, { id: 'st_2', name: '본선', start: '2026-11-20' }],
-      entries: [{ id: 'e1', team: '코딩왕', members: ['U1', 'U2'], results: { st_1: '통과', st_2: '참가' }, award: '금상', done: true, memo: '발표 | 시연' },
+      entries: [{ id: 'e1', team: '코딩왕', members: ['U1', 'U2'], results: { st_1: '통과', st_2: '참가' }, award: '금상', done: true, memo: '발표 | 시연', certs: ['SW_코딩왕_상장_a.pdf', 'SW_코딩왕_상장_b.jpg'] },
         { id: 'e2', team: '', members: ['U2'], results: { st_1: '탈락' }, award: '', memo: '' }] },
     { id: 'ct2', name: '여름 코딩 캠프', kind: '프로그램', stages: [], entries: [] },
   ],
@@ -214,4 +214,10 @@ test('예전 태그.md (표 하나) 도 읽는다', async () => {
   let n = 0;
   const d = parse(2026, new Map([['/2026학년도/태그.md', old]]), () => `x${n++}`);
   assert.deepEqual(d.tagcards.map((c) => [c.tag, c.status, c.start, c.pinned, c.memo]), [['방과후', 'active', '2026-03-02', true, '강사 채용']]);
+});
+
+test('대회·활동: 예전 종류(대회·공모전 따로)는 하나로', () => {
+  const files = new Map([['/2026학년도/대회·활동.md', '# 대회·활동\n\n## 가\n\n- 종류: 공모전\n\n## 나\n\n- 종류: 대회\n\n## 다\n\n- 종류: 프로그램\n']]);
+  const back = parse(2026, files, mk);
+  assert.deepEqual(back.contests.map((c) => c.kind), ['대회·공모전', '대회·공모전', '프로그램']);
 });

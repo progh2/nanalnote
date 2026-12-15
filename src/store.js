@@ -7,6 +7,7 @@ import { normStudent, sortStudents, buildIndex, toUid, labelOf, mentionedUids, c
 import { bellOf, periodList, periodLabel } from './lib/bell.js';
 import { normPerson, sortPeople, mentionedStudentUids, setCohortBase } from './lib/people.js';
 import { tagEntries, tagCounts } from './lib/tags.js';
+import { normKind } from './lib/contests.js';
 
 export const COLLECTIONS = ['settings', 'students', 'schedule', 'days', 'lessons', 'tasks', 'attendance', 'counsel', 'records', 'trips', 'notes', 'docs', 'people', 'tagcards', 'contests', 'relations', 'health'];
 
@@ -462,6 +463,7 @@ export function migrateRefs(data) {
   data.students = data.students.map((s) => ({ ...normStudent(s), uid: s.uid || s.id }));
   // 사람·기관: 예전 자료에도 고유 ID(사진·관계·사업 인물이 가리킴)가 있게
   if (data.people) data.people = data.people.map((p) => ({ ...normPerson(p), id: p.id }));
+  for (const c of data.contests || []) c.kind = normKind(c.kind);
   const idx = buildIndex(data.students);
   for (const a of data.attendance) a.student = toUid(a.student, idx);
   for (const c of data.counsel) c.students = [...new Set((c.students || []).map((r) => toUid(r, idx)))];

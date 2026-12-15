@@ -187,3 +187,24 @@ export async function tidySchedule(cfg, items, onProgress = () => {}) {
   }
   return out;
 }
+
+/**
+ * 참가 명단 글(신청서·구글 폼 결과·표 복사 등) → 팀 목록
+ * @returns [{ team, teacher, members: [{ no, name, phone, email, leader }] }]  (모양 다듬기는 teamparse.normTeams)
+ */
+export async function parseTeamsAI(cfg, text) {
+  const { z } = await import('zod');
+  const member = z.object({ no: z.string(), name: z.string(), phone: z.string(), email: z.string(), leader: z.boolean() });
+  const schema = z.object({ teams: z.array(z.object({ team: z.string(), teacher: z.string(), members: z.array(member) })) });
+  const system = '너는 한국 고등학교 교사를 돕는다. 대회·공모전 참가 신청 명단 글을 읽고 팀과 학생 정보를 정확히 나눈다. 글에 없는 내용은 만들지 않는다.';
+  const prompt = [
+    '아래 글은 대회·활동 참가 명단이다. 줄이나 칸의 순서·구분자(탭, /, 쉼표)는 대회마다 다를 수 있으니 내용을 보고 판단하라.',
+    '{"teams":[{"team":"팀 이름(없으면 빈 글)","teacher":"지도교사 이름(\'선생님\' 같은 호칭은 빼고, 없으면 빈 글)","members":[{"no":"학번(숫자만, 없으면 빈 글)","name":"이름","phone":"전화번호(없으면 빈 글)","email":"메일(없으면 빈 글)","leader":true}]}]} JSON 으로만 답하라.',
+    '- 보통 한 줄이 한 팀이다. 개인 참가면 팀 이름은 빈 글로 두고 학생 한 명짜리 팀으로 쓴다.',
+    '- 팀장(대표)이 따로 적혀 있거나 처음 나오는 학생이 대표로 보이면 leader 를 true 로, 나머지는 false.',
+    '- 학번이 붙지 않은 어른 이름(선생님, 지도교사, 담당교사 등)은 학생이 아니라 teacher 다.',
+    '- 똑같은 줄이 두 번 있으면 한 번만 쓴다. 학생을 빠뜨리지 않는다.',
+  ].join('\n');
+  const out = await askJSON(cfg, { system, prompt, text, zodSchema: schema });
+  return out.teams;
+}

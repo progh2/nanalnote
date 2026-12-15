@@ -1,7 +1,9 @@
 // 대회·활동 탭: 대회·공모전·프로그램 목록과 상세(개요·일정·자료·참가 학생/팀·단계별 결과·수상·수료)
-import { h, fill, newId, toast, confirmDialog, downloadBlob, koDate, today, pickFile } from '../lib/util.js';
+import { h, fill, newId, toast, confirmDialog, modal, downloadBlob, koDate, today, pickFile } from '../lib/util.js';
 import { KINDS, RESULTS, AWARDS, STAGE_PRESETS, STATUS, FILES_FOLDER, stageId, spanOf, contestStatus, nextEvent, awardCount, contestSheets, resultText, activityRows, ACTIVITY_HEAD, activityRowCells } from '../lib/contests.js';
-import { studentLabel, resolveRef } from '../lib/students.js';
+import { studentLabel, resolveRef, cleanNo } from '../lib/students.js';
+import { parseTeamsLocal, normTeams, teamMemo } from '../lib/teamparse.js';
+import { loadAI, aiReady, parseTeamsAI } from '../lib/ai.js';
 import { renderMd } from '../lib/notemd.js';
 import { xlsxBlob } from '../lib/xlsx.js';
 import { mentionInline } from './mentions.js';
@@ -156,6 +158,7 @@ function detail(app, c) {
   const entriesCard = h('div.contest-block',
     h('div.card-head', { style: { margin: '18px 0 8px' } }, sumEl,
       h('div.row', { style: { margin: 0, gap: '6px' } },
+        h('button.small', { title: '신청서·구글 폼 결과 같은 명단 글을 붙여 넣으면 팀·학생·지도교사를 나눠 넣어요', onclick: () => pasteRoster(app, c) }, '📋 참가 명단 붙여넣기'),
         h('button.small', { onclick: () => downloadBlob(xlsxBlob(contestSheets(c, label, store.work.students)), `${safe(c.name)}.xlsx`) }, '⬇ 엑셀로 내려받기'))),
     h('p.muted.small.sheet-help', '스프레드시트처럼 칸을 눌러 바로 쓰고, 엑셀·구글 시트에서 복사한 표를 Ctrl+V 로 붙여 넣을 수 있어요. 학생 칸은 "20101 20102"처럼 학번이나 이름을 쉼표·띄어쓰기로. 줄 번호를 눌러 고른 뒤 Delete 로 줄 지우기, Ctrl+Z 되돌리기. ', sheet.statusEl),
     sheet);
@@ -176,6 +179,116 @@ function detail(app, c) {
     stagesCard,
     resCard,
     entriesCard);
+}
+
+// ----- 참가 명단 붙여넣기: 글 → (AI 또는 규칙) → 미리 보기 → 참가 줄·학생 연락처 -----
+async function pasteRoster(app, c) {
+  const { store } = app;
+  const ai = loadAI();
+  const ready = aiReady(ai);
+  const ta = h('textarea.roster-paste', { rows: 10, placeholder: '예) 팀 이름, 팀장 학번·이름·전화, 지도교사, 팀원(학번/이름/전화)… 를 한 줄에 한 팀씩\n엑셀·구글 시트에서 복사해 그대로 붙여 넣어도 돼요.' });
+  const body = h('div',
+    h('p.muted.small', '참가 신청 명단을 붙여 넣으세요. 팀 이름, 팀장, 지도교사, 팀원을 나눠 미리 보여 드리고, 확인한 뒤에 넣어요. 전화번호·메일은 학생관리의 연락처에 넣고(비어 있을 때), 팀장·지도교사는 그 팀의 메모에 적어요.'),
+    ta,
+    ready ? null : h('p.muted.small', 'AI 가 연결되어 있지 않아 규칙으로 읽어요 (한 줄에 한 팀, 탭으로 나뉜 표). 모양이 다른 명단은 설정 > AI 를 연결하면 더 잘 읽어요.'));
+  requestAnimationFrame(() => ta.focus());
+  const how = await modal('참가 명단 붙여넣기', body, [
+    { label: '취소', value: null },
+    ...(ready ? [{ label: '규칙으로 읽기', value: 'local' }, { label: '✨ AI 로 읽기', value: 'ai', primary: true }] : [{ label: '읽기', value: 'local', primary: true }]),
+  ]);
+  const text = ta.value.trim();
+  if (!how || !text) return;
+  let teams;
+  try {
+    if (how === 'ai') { toast('AI 가 명단을 읽는 중…'); teams = normTeams(await parseTeamsAI(ai, text)); } else teams = parseTeamsLocal(text);
+  } catch (e) { toast(`명단을 읽지 못했어요: ${e.message}`, 'error'); return; }
+  if (!teams.length) { toast('명단에서 팀이나 학생을 찾지 못했어요.', 'error'); return; }
+  await rosterPreview(app, c, teams);
+}
+
+/** 학번·이름으로 학생 찾기 → { st, state: ok | nameDiff | byName | missing } */
+function matchStudent(store, m) {
+  const list = store.work.students;
+  const no = cleanNo(m.no || '');
+  const byNo = no ? list.find((s) => cleanNo(s.studentNo) === no) : null;
+  if (byNo) return { st: byNo, state: !m.name || byNo.name === m.name ? 'ok' : 'nameDiff' };
+  const named = m.name ? list.filter((s) => s.name === m.name) : [];
+  if (named.length === 1) return { st: named[0], state: 'byName' };
+  return { st: null, state: 'missing' };
+}
+
+async function rosterPreview(app, c, teams) {
+  const { store } = app;
+  const opt = { contacts: true };
+  const rows = teams.map((t) => ({ ...t, on: true, members: t.members.map((m) => ({ ...m, ...matchStudent(store, m), replace: {} })) }));
+  const STATE = { ok: ['✓', '명단과 같아요'], nameDiff: ['⚠', '학번은 있는데 이름이 달라요'], byName: ['⚠', '학번이 없거나 달라 이름으로 찾았어요'], missing: ['✗', '학생 명단에 없어요 (메모에만 적어요)'] };
+  const contactLine = (m) => {
+    if (!m.st) return null;
+    const out = [];
+    for (const k of ['phone', 'email']) {
+      const v = m[k];
+      if (!v) continue;
+      const cur = m.st[k] || '';
+      if (!cur) out.push(h('span.roster-new', `${k === 'phone' ? '☎' : '✉'} 새로 ${v}`));
+      else if (cur.replace(/\s/g, '') !== v.replace(/\s/g, '')) {
+        out.push(h('label.check.small.roster-diff', h('input', { type: 'checkbox', onchange: (e) => { m.replace[k] = e.target.checked; } }), ` ${k === 'phone' ? '☎' : '✉'} 지금 ${cur} → ${v} 로 바꾸기`));
+      }
+    }
+    return out.length ? h('div.roster-contact', ...out) : null;
+  };
+  const used = new Map();
+  for (const r of rows) for (const m of r.members) if (m.st) used.set(m.st.uid, (used.get(m.st.uid) || 0) + 1);
+  const nMissing = rows.reduce((n, r) => n + r.members.filter((m) => !m.st).length, 0);
+  const body = h('div',
+    h('p.muted.small', `${rows.length}팀 · ${rows.reduce((n, r) => n + r.members.length, 0)}명을 찾았어요.${nMissing ? ` 학생 명단에 없는 ${nMissing}명은 팀 메모에만 적어요.` : ''} 팀 이름·지도교사는 고칠 수 있어요.`),
+    h('label.check.small', h('input', { type: 'checkbox', checked: true, onchange: (e) => (opt.contacts = e.target.checked) }), ' 전화번호·메일을 학생관리 연락처에 넣기 (비어 있는 칸만, 다른 번호는 고른 것만 바꿔요)'),
+    h('div.tidy-list', rows.map((r) => h('div.tidy-item',
+      h('div.row', { style: { margin: 0, gap: '8px', alignItems: 'center' } },
+        h('input', { type: 'checkbox', checked: true, 'aria-label': '이 팀 넣기', onchange: (e) => (r.on = e.target.checked) }),
+        h('input.roster-team', { value: r.team, placeholder: '팀 이름 (개인 참가면 비워 둬요)', oninput: (e) => (r.team = e.target.value) }),
+        h('label.small', '지도교사 ', h('input.roster-teacher', { value: r.teacher, placeholder: '없음', oninput: (e) => (r.teacher = e.target.value) }))),
+      h('ul.roster-members', r.members.map((m) => h(`li.st-${m.state}`,
+        h('span.roster-mark', { title: STATE[m.state][1] }, STATE[m.state][0]), ' ',
+        m.leader ? h('span.chip', '팀장') : null, ' ',
+        h('strong', `${m.no} ${m.name}`),
+        m.state === 'nameDiff' || m.state === 'byName' ? h('span.muted.small', ` → 명단: ${m.st.studentNo} ${m.st.name}`) : null,
+        m.st && used.get(m.st.uid) > 1 ? h('span.muted.small', ' · 다른 팀에도 있어요') : null,
+        m.state === 'missing' ? h('span.muted.small', ` · ${STATE.missing[1]}`) : null,
+        opt.contacts ? contactLine(m) : null))),
+      h('div.muted.small', teamMemo(r, (m) => `${m.no} ${m.name}`.trim()) || ' ')))));
+  const ok = await modal('참가 명단 확인', body, [{ label: '취소', value: false }, { label: '넣기', value: true, primary: true }]);
+  if (!ok) return;
+  c.entries ||= [];
+  let added = 0, merged = 0, contacts = 0;
+  for (const r of rows) {
+    if (!r.on) continue;
+    const uids = [...new Set(r.members.filter((m) => m.st).map((m) => m.st.uid))];
+    const missing = r.members.filter((m) => !m.st).map((m) => `${m.no} ${m.name}`.trim());
+    const memo = [teamMemo(r, (m) => (m.st ? store.label(m.st.uid) : `${m.no} ${m.name}`.trim())), missing.length ? `명단에 없음: ${missing.join(', ')}` : ''].filter(Boolean).join(' · ');
+    const team = r.team.trim();
+    const same = team ? c.entries.find((e) => e.team === team) : null;
+    if (same) {
+      same.members = [...new Set([...(same.members || []), ...uids])];
+      if (memo && !String(same.memo || '').includes(memo)) same.memo = [same.memo, memo].filter(Boolean).join(' · ');
+      merged++;
+    } else {
+      c.entries.push({ id: newId(), team, members: uids, results: {}, award: '', memo });
+      added++;
+    }
+    if (opt.contacts) {
+      for (const m of r.members) {
+        if (!m.st) continue;
+        for (const k of ['phone', 'email']) {
+          if (!m[k]) continue;
+          if (!m.st[k] || (m.replace[k] && m.st[k] !== m[k])) { m.st[k] = m[k]; contacts++; }
+        }
+      }
+    }
+  }
+  store.markDirty();
+  await app.save({ silent: true });
+  toast(`참가 ${added}팀 넣음${merged ? ` · ${merged}팀은 같은 이름 줄에 합침` : ''}${contacts ? ` · 학생 연락처 ${contacts}개` : ''}`, 'ok');
+  app.render();
 }
 
 /** 모든 대회·활동 → 엑셀 (대회 목록 + 참가 학생) */

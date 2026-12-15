@@ -976,3 +976,14 @@ table.lessons tr.drop-on td { background: var(--highlight) !important; }
 .tidy-after { width: 100%; box-sizing: border-box; resize: vertical; }
 .tidy-before summary { cursor: pointer; font-size: calc(12.5px * var(--fs, 1)); color: var(--muted); }
 .tidy-before .pre { margin-top: 6px; }
+.roster-paste { width: 100%; box-sizing: border-box; font-family: inherit; }
+.roster-team { flex: 1 1 10em; min-width: 0; font-weight: 700; }
+.roster-teacher { width: 7em; }
+.roster-members { list-style: none; margin: 4px 0 2px; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: calc(13.5px * var(--fs, 1)); }
+.roster-members .roster-mark { display: inline-block; width: 1.2em; text-align: center; font-weight: 700; }
+.roster-members .st-ok .roster-mark { color: var(--ok); }
+.roster-members .st-nameDiff .roster-mark, .roster-members .st-byName .roster-mark { color: #e0a100; }
+.roster-members .st-missing { color: var(--muted); }
+.roster-members .st-missing .roster-mark { color: var(--danger); }
+.roster-contact { margin-left: 1.6em; display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: calc(12px * var(--fs, 1)); color: var(--muted); }
+.roster-new { color: var(--ok); }

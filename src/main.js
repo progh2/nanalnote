@@ -21,6 +21,7 @@ import { imageFromTransfer } from './lib/photos.js';
 import { autoImportHealth, importMessage } from './lib/healthimport.js';
 import { fixDoubleSpacing } from './lib/paste.js';
 import { setupPWA } from './lib/pwa.js';
+import { setupUpdater } from './lib/updater.js';
 import { renderContests } from './views/contests.js';
 import { renderAbout } from './views/about.js';
 import { APP_NAME, APP_SUB } from './brand.js';
@@ -322,6 +323,7 @@ async function start() {
   // 데스크톱 앱: 처음에는 "이 컴퓨터 폴더" 저장소 (포터블은 USB 안 나날노트자료 폴더)
   if (isDesktop()) {
     installDesktopHooks();
+    setupUpdater(app);
     const p = await appPaths().catch(() => null);
     if (p && !app.config.backend) app.saveConfig({ backend: 'folder', folder: p.portable ? PORTABLE_FOLDER : p.default_data_dir });
     if (p?.portable && app.config.backend === 'folder' && app.config.folder !== PORTABLE_FOLDER && !app.config.folderChosen) app.saveConfig({ folder: PORTABLE_FOLDER });

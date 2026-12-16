@@ -4,6 +4,7 @@ name: Desktop apps (Windows · macOS · Linux)
 #   gh release create v1.2.3 --title "나날노트 v1.2.3" --notes "…"
 # 처럼 릴리스를 "게시"하면 세 운영체제용 설치 파일·포터블 파일을 만들어 그 릴리스에 올린다.
 # (GITHUB_TOKEN 은 릴리스를 새로 만들 수 없어서, 릴리스는 사람이 만들고 빌드는 올리기만 한다)
+# 자동 업데이트: 설치판은 릴리스의 latest.json(서명 포함)을 보고 스스로 새 버전을 설치한다 → Secrets 에 TAURI_SIGNING_PRIVATE_KEY 필요
 # Actions 화면에서 이미 있는 릴리스 태그를 넣어 다시 돌릴 수도 있다.
 on:
   release:
@@ -70,7 +71,12 @@ jobs:
         uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # 자동 업데이트 파일 서명 (비밀 열쇠는 저장소 Secrets 에만, 공개 열쇠는 tauri.conf.json)
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
         with:
+          # 앱이 새 버전을 확인하는 latest.json 도 릴리스에 올린다
+          includeUpdaterJson: true
           releaseId: ${{ steps.rel.outputs.id }}
           # GitHub 은 파일 이름의 한글을 지워 버리므로 영문 이름으로 올린다
           releaseAssetNamePattern: '[mainBinaryName]_[version]_[platform]_[arch][setup][ext]'

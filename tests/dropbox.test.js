@@ -18,7 +18,7 @@ let n = 0;
 const mk = () => `x${n++}`;
 
 const sample = {
-  settings: [{ id: 'a', key: 'main', value: { teacherInfo: '3학년 2반 | 담임', schoolLevel: 'secondary', showModified: false,
+  settings: [{ id: 'a', key: 'main', value: { teacherInfo: '3학년 2반 | 담임', schoolLevel: 'secondary', showModified: false, taskSort: 'manual', cohortBase: 2010, contactMemo: '행정실 내선 201\n보건실 105', deptRules: '2026: 1-4 지능형소프트웨어과', peopleIgnore: ['홍대'], goals: [{ id: 'g1', title: '정보처리기사 실기', date: '2027-04-20', tag: '자격증' }],
     timetable: { 1: [{ subject: '정보', cls: '1-2', room: '컴퓨터실' }, '수학', '', '', '', '', '', '', '', '', '자습'], 2: ['', '사회'], 3: [], 4: [], 5: ['체육'] },
     bell: { arrival: '08:20', periodCount: 7, times: [{ start: '08:40', end: '09:30' }, { start: '09:40', end: '10:30' }], lunch: { start: '12:20', end: '13:10', after: 4 },
       dinner: { enabled: true, start: '17:20', end: '18:10' }, evening: [{ label: '야자1', start: '18:20', end: '19:40' }, { label: '방과후2', start: '', end: '' }],
@@ -31,7 +31,7 @@ const sample = {
   schedule: [{ id: 'd', date: '2026-03-02', text: '입학식\n시업식' }, { id: 'd2', date: '2026-05-04', text: '재량휴업일', holiday: true }, { id: 'd3', date: '2026-11-05', text: '', csat: true }],
   days: [{ id: 'e', date: '2026-03-02', updatedAt: '2026-03-02T07:00:00.000Z', note: '교무회의 #회의\n## 줄 시작 샵도 보존', events: [{ id: 'ev1', start: '08:20', end: '', title: '아침 협의' }, { id: 'ev2', start: '15:30', end: '16:30', title: '교직원 회의 · 3층 회의실 #회의' }], body: 4, mind: 3, health: '아침 조깅 30분\n## 샵 줄', thanks: '동료 선생님 도움', study: '자격증 2장', allergy: { front: [138, 139, 163], back: [312], times: ['아침', '밤'], level: 3, med: true, medNote: '세티리진 1정 · 21시', memo: '새우 먹음' } }],
   lessons: [{ id: 'f', date: '2026-03-02', period: 1, subject: '정보', cls: '1-2', room: '컴퓨터실', content: '받아쓰기\n# 제목처럼 보이는 줄\n- 목록' }, { id: 'g', date: '2026-03-02', period: 3, subject: '', cls: '', room: '', content: '' }, { id: 'g3', date: '2026-03-02', period: 4, subject: '', cls: '2-1', room: '', content: '' }, { id: 'g2', date: '2026-03-02', period: 11, subject: '자습', cls: '', room: '', content: '수학 질문 받음' }],
-  tasks: [{ id: 'h', text: '가정통신문 (2장)', created: '2026-03-02', doneDate: '2026-03-04', due: '2026-03-06', priority: 'A', order: 10, at: { date: '2026-03-04', slot: 'p3' }, result: '회수율 92% #가정통신\n> 미회수 3명은 다음 주\n\n- [ ] 이건 메모 속 글' }, { id: 'i', text: '회의', created: '2026-03-03', doneDate: null }],
+  tasks: [{ id: 'h', text: '가정통신문 (2장)', created: '2026-03-02', doneDate: '2026-03-04', due: '2026-03-06', priority: 'A', order: 10, at: { date: '2026-03-04', slot: 'p3' }, result: '회수율 92% #가정통신\n> 미회수 3명은 다음 주\n\n- [ ] 이건 메모 속 글' }, { id: 'i', text: '회의', created: '2026-03-03', doneDate: null, repeat: '매주 월·수·금' }],
   attendance: [{ id: 'j', date: '2026-03-02', student: 'U2', type: '지각', reason: '질병', note: '병원 · 진료' },
     { id: 'j2', date: '2026-03-02', student: 'U1', type: '결석', reason: '질병', note: '독감A형', periods: [3, 4], subject: '인공지능 기초', cls: '1-2' }],
   counsel: [{ id: 'k', date: '2026-03-02', order: 0, text: '10201 이몽룡 울었다.\n달래줌', students: ['U1'] }, { id: 'l', date: '2026-03-02', order: 1, text: '## 성춘향 지각', students: [] }],

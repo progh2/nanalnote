@@ -164,3 +164,10 @@ test('#태그 추출과 모아보기', async () => {
   assert.deepEqual(tagCounts(entries), [['회의', 2], ['수행평가', 1]]);
   assert.deepEqual(entries.filter((e) => e.tag === '회의').map((e) => e.type).sort(), ['note', 'task']);
 });
+
+test('업데이트 버전 비교', async () => {
+  const { newer } = await import('../src/lib/updater.js');
+  assert.equal(newer('1.10.0', '1.9.2'), true);
+  assert.equal(newer('1.1.0', '1.1.0'), false);
+  assert.equal(newer('1.0.9', '1.1'), false);
+});

@@ -7,6 +7,7 @@ import { COLLECTIONS } from '../store.js';
 import { THEMES } from '../themes.js';
 import { FORMATS, exportFormat, setExportFormat } from '../lib/export.js';
 import { canInstall, isInstalled, isIOS, promptInstall, onInstallChange } from '../lib/pwa.js';
+import { checkUpdate, appVersion } from '../lib/updater.js';
 import { ttCell, courseOf } from '../store.js';
 import { openStudentImport, readTable, TABLE_ACCEPT } from './import.js';
 import { xlsxBlob } from '../lib/xlsx.js';
@@ -135,7 +136,7 @@ function displayCard(app) {
       h('label', '교원정보 (상단 표시 문구)', info),
       h('label', '학교급', level),
       h('label.check', showMod, ' 최종수정일시를 교사수첩 하단과 인쇄물에 표시'),
-      isDesktop() ? null : installRow(app),
+      isDesktop() ? updateRow(app) : installRow(app),
       h('label', '내려받기 형식 (이 기기)', h('div.row', { style: { margin: 0 } },
         Object.entries(FORMATS).map(([v, l]) => h(`button.small${exportFormat() === v ? '.active-size' : ''}`, {
           onclick: () => { setExportFormat(v); app.render(); },
@@ -161,6 +162,32 @@ function displayCard(app) {
       store.updateSettings(patch);
       await app.save();
     } }, '적용')));
+}
+
+/** D-day 목표 (자격증 시험·대회 등): 교사수첩에 D-day, 보고서에 공부 달력 */
+function goalsCard(app) {
+  const { store } = app;
+  const goals = () => store.settings.goals || [];
+  const save = (list) => store.updateSettings({ goals: list.length ? list : undefined });
+  const wrap = h('div.goal-list');
+  const draw = () => fill(wrap, ...(goals().length ? goals().map((g, i) => h('div.goal-row',
+    h('input', { value: g.title, placeholder: '목표 (예: 정보처리기사 실기)', 'aria-label': '목표 이름', oninput: (e) => { const l = goals().map((x) => ({ ...x })); l[i].title = e.target.value; save(l); } }),
+    h('input', { type: 'date', value: g.date || '', 'aria-label': '날짜', onchange: (e) => { const l = goals().map((x) => ({ ...x })); l[i].date = e.target.value; save(l); } }),
+    h('input', { value: g.tag || '', placeholder: '#태그 (선택)', 'aria-label': '태그', style: { width: '8em' }, oninput: (e) => { const l = goals().map((x) => ({ ...x })); l[i].tag = e.target.value.replace(/^#/, '').trim(); save(l); } }),
+    h('button.icon-btn', { title: '지우기', onclick: () => { save(goals().filter((_, k) => k !== i)); draw(); } }, '✕'))) : [h('p.muted.small', '아직 목표가 없어요.')]));
+  draw();
+  return card('D-day 목표',
+    h('p.muted.small', '자격증 시험·대회처럼 날짜가 정해진 목표를 넣으면 교사수첩 위에 D-day 가 보여요. #태그를 적으면 그 태그가 붙은 업무를 끝낸 날도 보고서 > 하루 돌아보기의 공부 달력에 칠해져요 ("공부한 것" 칸을 쓴 날은 늘 칠해져요).'),
+    wrap,
+    h('div.row', h('button.small', { onclick: () => { save([...goals(), { id: newId(), title: '', date: '', tag: '' }]); draw(); } }, '+ 목표 추가')));
+}
+
+/** 데스크톱: 지금 버전과 업데이트 확인 */
+function updateRow(app) {
+  const ver = h('span.muted.small', '');
+  appVersion().then((v) => { ver.textContent = v ? `지금 v${v} · 켤 때와 6시간마다 새 버전을 확인해요` : ''; }).catch(() => {});
+  return h('div.install-row', h('span.label-text', '프로그램 업데이트'), ver,
+    h('button.small', { onclick: () => checkUpdate(app, { manual: true }) }, '⟳ 지금 확인'));
 }
 
 /** 홈 화면에 앱처럼 설치 (PWA) */
@@ -555,7 +582,7 @@ export function renderSettings(app) {
   }
   const grid = h('div.settings',
     h('div.col', storageCard(app), securityCard(app), aiCard(app), yearCard(app)),
-    h('div.col', displayCard(app), listsCard(app), bulkCard(app), backupCard(app)),
+    h('div.col', displayCard(app), goalsCard(app), listsCard(app), bulkCard(app), backupCard(app)),
     h('div.full', timetableCard(app)));
   // 휴대폰·태블릿: 카드가 길게 이어지므로 위에 바로가기 단추
   const cards = [...grid.querySelectorAll('section.card')].filter((c) => c.querySelector('h2'));

@@ -1,5 +1,5 @@
 // 교사수첩 탭: 학사일정·특일, 수업일지, 업무일지, 학생출결, 학생 상담 일지, 학급요록
-import { h, newId, weekdayOf, fmtDateTime, downloadBlob, toast, confirmDialog, modal, today, pad, fill } from '../lib/util.js';
+import { h, newId, weekdayOf, fmtDateTime, downloadBlob, toast, confirmDialog, modal, today, pad, fill, koDate } from '../lib/util.js';
 import { dayRows, fmtRange, currentRow, EVENING_BASE } from '../lib/bell.js';
 
 const nowHM = () => { const d = new Date(); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
@@ -20,6 +20,8 @@ import { seoulWeather, weatherText } from '../lib/weather.js';
 import { quoteOf } from '../lib/quotes.js';
 import { TIMES, partsOf } from '../lib/body.js';
 import { healthSummary } from '../lib/shealth.js';
+import { parseRepeat, repeatText, repeatShort } from '../lib/repeat.js';
+import { upcomingGoals, daysLeft, ddayText } from '../lib/goals.js';
 import { bodyMap } from './bodymap.js';
 import { aiReady } from '../lib/ai.js';
 import { aiTidySchedule } from './docs.js';
@@ -50,6 +52,34 @@ function keepCaretVisible(el) {
   const lh = parseFloat(getComputedStyle(el).lineHeight) || 24;
   if (y > bottom - 12) window.scrollBy(0, y - bottom + lh + 12);
   else if (y - lh < top + 8) window.scrollBy(0, y - lh - top - 8 - lh);
+}
+
+/** 반복 정하기 창 → 바뀌었으면 true */
+async function pickRepeat(t) {
+  const cur = parseRepeat(t.repeat) || { kind: '' };
+  const st = { kind: cur.kind, days: new Set(cur.days || []), day: cur.day || Number(String(t.created || '').slice(8)) || 1 };
+  const radio = (kind, label) => h('label.check', h('input', { type: 'radio', name: 'rep', checked: st.kind === kind, onchange: () => { st.kind = kind; } }), ` ${label}`);
+  const dayBox = h('div.repeat-days', ['일', '월', '화', '수', '목', '금', '토'].map((w, i) => h(`button.chip-btn${st.days.has(i) ? '.active' : ''}`, { type: 'button', onclick: (e) => {
+    if (st.days.has(i)) st.days.delete(i); else st.days.add(i);
+    e.currentTarget.classList.toggle('active', st.days.has(i));
+    st.kind = 'weekly'; body.querySelector('input[name=rep][data-k=weekly]').checked = true;
+  } }, w)));
+  const dayInput = h('input', { type: 'number', min: 1, max: 31, value: st.day, style: { width: '4.5em' }, oninput: (e) => { st.day = Math.max(1, Math.min(31, +e.target.value || 1)); st.kind = 'monthly'; body.querySelector('input[name=rep][data-k=monthly]').checked = true; } });
+  const weekly = radio('weekly', '매주'); weekly.querySelector('input').dataset.k = 'weekly';
+  const monthly = radio('monthly', '매월'); monthly.querySelector('input').dataset.k = 'monthly';
+  const body = h('div.repeat-pick',
+    h('p.muted.small', '완료하면 다음 날짜에 같은 업무가 새로 생겨요. 하지 못한 날은 그대로 남아 다음 날로 이어져요.'),
+    radio('', '반복 안 함'), radio('daily', '매일'), radio('weekdays', '평일 (월~금)'),
+    h('div', weekly, dayBox),
+    h('div', monthly, ' ', dayInput, ' 일'));
+  const ok = await modal('업무 반복', body, [{ label: '취소', value: false }, { label: '정하기', value: true, primary: true }]);
+  if (!ok) return false;
+  const r = st.kind === 'weekly' ? (st.days.size ? { kind: 'weekly', days: [...st.days].sort() } : null)
+    : st.kind === 'monthly' ? { kind: 'monthly', day: st.day } : st.kind ? { kind: st.kind } : null;
+  const text = repeatText(r);
+  if ((t.repeat || '') === text) return false;
+  if (text) t.repeat = text; else delete t.repeat;
+  return true;
 }
 
 /** 학급요록: 떠난 학생인데 적힌 내용이 있어 남은 경우 작은 표시 */
@@ -255,7 +285,9 @@ export function renderNotebook(app) {
     const row = (t) => {
       const check = h('input', { type: 'checkbox', checked: t?.doneDate === date, disabled: !t, 'aria-label': '완료',
         onchange: (e) => {
-          t.doneDate = e.target.checked ? date : null; rowEl.classList.toggle('done', e.target.checked); store.markDirty();
+          const had = !!(t.repeat || t._next);
+          store.setTaskDone(t, e.target.checked ? date : null); rowEl.classList.toggle('done', e.target.checked);
+          if (had) { drawRepeat(); if (t._next) toast(`다음 반복 업무를 ${koDate(store.work.tasks.find((x) => x.id === t._next)?.created || '')}에 만들었어요.`, 'ok'); }
           drawNote(); // 완료하면 결과 메모 단추가 또렷해진다
         } });
       const input = h('input.task-text', {
@@ -271,6 +303,7 @@ export function renderNotebook(app) {
             drawDue();
             drawNote();
             drawAnchor();
+            drawRepeat();
             delBtn.hidden = false;
             rowEl.classList.add('editing'); // 새로 쓰는 중에는 입력칸 그대로
             activate();
@@ -311,6 +344,17 @@ export function renderNotebook(app) {
           t.due ? h('button.icon-btn.due-clear', { title: '마감일 지우기', 'aria-label': '마감일 지우기', onclick: () => { delete t.due; store.markDirty(); drawTasks(); } }, '✕') : null].filter(Boolean));
       };
       drawDue();
+      // 반복: 정해 두면 "🔁 월·수·금", 아니면 흐린 🔁 (PC 는 줄에 마우스를 올렸을 때만)
+      const repeatBtn = h('button.icon-btn.task-repeat', { type: 'button', 'aria-label': '반복', onclick: async (e) => { e.stopPropagation(); if (await pickRepeat(t)) { store.markDirty(); drawRepeat(); } } });
+      const drawRepeat = () => {
+        if (!t) { repeatBtn.hidden = true; return; }
+        repeatBtn.hidden = false;
+        const r = t.repeat || t._repeat;
+        repeatBtn.textContent = r ? `🔁 ${repeatShort(r)}` : '🔁';
+        repeatBtn.classList.toggle('on', !!t.repeat);
+        repeatBtn.title = t.repeat ? `${t.repeat} 반복 (완료하면 다음 날짜에 새로 생겨요)` : t._repeat ? `반복은 다음 업무로 넘어갔어요 (${t._repeat})` : '반복 정하기';
+      };
+      drawRepeat();
       // 중요도: 눌러서 A · B · C · 언젠가 중 하나를 바로 고른다 (새 업무는 언젠가)
       const prio = h('select.prio', { 'aria-label': '중요도', title: '중요도', disabled: !t, onchange: (e) => {
         if (!t) return;
@@ -377,7 +421,7 @@ export function renderNotebook(app) {
       } }, '🗑');
       const handle = h('span.task-handle', { title: '끌어서 순서 바꾸기 (같은 중요도 안에서)', 'aria-hidden': 'true' }, '⋮⋮');
       drawNote();
-      const rowEl = h(`div.task-row${t?.doneDate === date ? '.done' : ''}${t ? '' : '.editing'}`, handle, prio, check, label, input, dueWrap, anchorBtn, noteBtn, delBtn, noteBox);
+      const rowEl = h(`div.task-row${t?.doneDate === date ? '.done' : ''}${t ? '' : '.editing'}`, handle, prio, check, label, input, dueWrap, repeatBtn, anchorBtn, noteBtn, delBtn, noteBox);
       drawLabel();
       drawAnchor();
       if (!t) delBtn.hidden = true;
@@ -652,6 +696,14 @@ export function renderNotebook(app) {
     else weatherEl.remove();
   }).catch(() => weatherEl.remove());
 
+  // ----- D-day 목표 (설정 > D-day 목표) -----
+  const goals = upcomingGoals(s.goals, today());
+  const goalsEl = h('div.nb-goals', goals.slice(0, 3).map((g) => {
+    const n = daysLeft(g.date, today());
+    return h(`button.goal-chip${n <= 7 ? '.soon' : ''}`, { title: `${g.title} ${g.date}${g.tag ? ` · #${g.tag}` : ''} — 눌러서 공부 달력 보기`,
+      onclick: () => { app.tab = 'reports'; app.reportTab = 'reflect'; app.render(); } }, `🎯 ${g.title} `, h('strong', ddayText(n)));
+  }));
+
   const ord = (el, n) => { el.style.setProperty('--ord', n); return el; };
   return h('div.notebook',
     h('div.print-only.print-title', `교사수첩 ${date}`),
@@ -659,7 +711,7 @@ export function renderNotebook(app) {
     // 오른쪽에 날씨·출장·업무일지. 좁은 화면은 order 로 날씨 → 학사일정 → 수업일지 → 출결 → 출장 → 업무 → 노트 → 상담 → 요록
     h(`div.nb-grid.nb-main${sec ? '.sec' : ''}`,
       h('div.col.nb-left', ord(scheduleCard, 1), ord(lessonCard, 2), ord(attCard, 3), ord(noteCard, 6), ord(privacy, 7), ord(recCard, 8)),
-      h('div.col.nb-right', ord(weatherEl, 0), ord(tripCard, 4), ord(taskCard, 5), ord(quoteBox(date), 5), ord(reflectCard(app, date), 5))),
+      h('div.col.nb-right', ord(weatherEl, 0), ord(goalsEl, 0), ord(tripCard, 4), ord(taskCard, 5), ord(quoteBox(date), 5), ord(reflectCard(app, date), 5))),
     footer);
 }
 

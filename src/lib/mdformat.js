@@ -4,7 +4,7 @@
 //   {학년도}학년도/설정.md        교원정보·학교급·기본 시간표
 //   {학년도}학년도/학생명단.md     | 번호 | 이름 |
 //   {학년도}학년도/학사일정.md     - 2026-03-02: 입학식
-//   {학년도}학년도/업무일지.md     - [x] 할 일 (작성 2026-03-02, 완료 2026-03-04)  /  그 아래 "    > 결과 메모"
+//   {학년도}학년도/업무일지.md     - [x] 할 일 (작성 2026-03-02, 완료 2026-03-04, 반복 매주 월·수·금)  /  그 아래 "    > 결과 메모"
 //   {학년도}학년도/학급요록.md     ## 제목 / - 등록: / - 완료: / | 학생 | 내용 |
 //   {학년도}학년도/사람·기관.md    | 구분 | 이름 | 호칭 | 교원 | 학교급 | 교과 | 소속 | 전화 | 이메일 | 다른 이름 | 메모 |
 //   {학년도}학년도/태그.md         ## #태그 / - 상태·기간·고정·링크·파일 / ### 설명 / ### 일정 표 / ### 관련 인물 표
@@ -21,6 +21,8 @@ import { koDate, pad } from './util.js';
 import { bellOf, rawBell, periodLabel, parsePeriodLabel, fmtRange, EVENING_BASE } from './bell.js';
 
 export const yearDir = (year) => `/${year}학년도`;
+/** 설정.md 에 따로 칸이 있는 설정 (나머지는 "기타 설정" 에 JSON 한 줄씩) */
+const SETTINGS_OWN = new Set(['teacherInfo', 'schoolLevel', 'showModified', 'timetable', 'bell', 'courses', 'rooms', 'classes', 'homerooms']);
 export const FILES = { settings: '설정.md', students: '학생명단.md', schedule: '학사일정.md', tasks: '업무일지.md', records: '학급요록.md', notes: '포스트잇.md', docs: '학사일정자료.md', people: '사람·기관.md', tagcards: '태그.md', contests: '대회·활동.md', relations: '관계.md', health: '건강기록.md' };
 /** 하루 돌아보기 글 칸 [필드, 제목] */
 export const REFLECT = [['health', '건강'], ['thanks', '감사'], ['study', '공부']];
@@ -153,6 +155,11 @@ export function serialize(year, input) {
       ...list('내 수업', (v.courses || []).map(courseOf).map((c) => (c.short ? `${c.name} | ${c.short}` : c.name))),
       ...list('교실·실습실', v.rooms), ...list('담당 학반', v.classes),
       '', '## 담임', '', table(['학반', '담임', '부담임'], Object.entries(v.homerooms || {}).filter(([, x]) => x?.main || x?.sub).map(([k, x]) => [k, x.main || '', x.sub || ''])), '',
+      // 위에 따로 칸이 없는 설정(업무 정렬·학과 규칙·기수·연락처 메모·D-day 목표 등)은 한 줄씩 JSON 으로
+      ...(() => {
+        const extra = Object.keys(v).filter((k) => !SETTINGS_OWN.has(k) && v[k] !== undefined && v[k] !== null && v[k] !== '').sort();
+        return extra.length ? ['## 기타 설정', '', '> 나날노트가 쓰는 값입니다. "이름: 값(JSON)" 모양을 지켜 주세요.', '', ...extra.map((k) => `- ${k}: ${JSON.stringify(v[k])}`), ''] : [];
+      })(),
     ].join('\n'));
   }
 
@@ -180,7 +187,7 @@ export function serialize(year, input) {
     const pl = { A: '(A) ', B: '(B) ', C: '(C) ', Z: '(언젠가) ' };
     files.set(`${dir}/${FILES.tasks}`, [header('업무일지'),
       '> 앞의 (A)(B)(C)(언젠가)는 중요도입니다.', '',
-      ...tk.flatMap((t) => [`- [${t.doneDate ? 'x' : ' '}] ${t.priority ? pl[t.priority] || '' : ''}${oneLine(t.text)} (작성 ${t.created}${t.due ? `, 마감 ${t.due}` : ''}${t.doneDate ? `, 완료 ${t.doneDate}` : ''}${t.order != null ? `, 순서 ${t.order}` : ''}${t.at?.date && t.at?.slot ? `, 시각 ${t.at.date} ${t.at.slot}` : ''})`,
+      ...tk.flatMap((t) => [`- [${t.doneDate ? 'x' : ' '}] ${t.priority ? pl[t.priority] || '' : ''}${oneLine(t.text)} (작성 ${t.created}${t.due ? `, 마감 ${t.due}` : ''}${t.doneDate ? `, 완료 ${t.doneDate}` : ''}${t.order != null ? `, 순서 ${t.order}` : ''}${t.at?.date && t.at?.slot ? `, 시각 ${t.at.date} ${t.at.slot}` : ''}${t.repeat ? `, 반복 ${t.repeat}` : ''})`,
         // 결과·진행 메모: 업무 아래 들여쓴 인용으로
         ...((t.result || '').trim() ? t.result.replace(/\s+$/, '').split('\n').map((l) => `    > ${l}`) : [])]), ''].join('\n'));
   }
@@ -606,6 +613,14 @@ export function parse(year, files, makeId) {
     const hsec = sections(st).find((x) => x.title === '담임');
     v.homerooms = {};
     if (hsec) for (const r of parseTableObjects(hsec.lines)) if (r['학반']) v.homerooms[r['학반']] = { main: r['담임'] || '', sub: r['부담임'] || '' };
+    const xsec = sections(st).find((x) => x.title === '기타 설정');
+    if (xsec) {
+      for (const l of xsec.lines) {
+        const m = l.match(/^\s*[-*]\s*([A-Za-z_][\w]*)\s*:\s*(.+)$/);
+        if (!m || SETTINGS_OWN.has(m[1])) continue;
+        try { v[m[1]] = JSON.parse(m[2]); } catch { v[m[1]] = m[2].trim(); }
+      }
+    }
     data.settings.push({ id: makeId(), key: 'main', value: v });
   }
 
@@ -663,9 +678,9 @@ export function parse(year, files, makeId) {
       let text = m[2], created = null, done = null;
       let due = null;
       let order = null, priority = null;
-      const meta = text.match(/\s*\(작성\s*(\d{4}-\d{2}-\d{2})(?:\s*,\s*마감\s*(\d{4}-\d{2}-\d{2}))?(?:\s*,\s*완료\s*(\d{4}-\d{2}-\d{2}))?(?:\s*,\s*순서\s*(\d+))?(?:\s*,\s*시각\s*(\d{4}-\d{2}-\d{2})\s+(p\d+|\d{2}:\d{2}))?\)\s*$/);
-      let at = null;
-      if (meta) { text = text.slice(0, meta.index); created = meta[1]; due = meta[2] || null; done = meta[3] || null; order = meta[4] ? +meta[4] : null; if (meta[5]) at = { date: meta[5], slot: meta[6] }; }
+      const meta = text.match(/\s*\(작성\s*(\d{4}-\d{2}-\d{2})(?:\s*,\s*마감\s*(\d{4}-\d{2}-\d{2}))?(?:\s*,\s*완료\s*(\d{4}-\d{2}-\d{2}))?(?:\s*,\s*순서\s*(\d+))?(?:\s*,\s*시각\s*(\d{4}-\d{2}-\d{2})\s+(p\d+|\d{2}:\d{2}))?(?:\s*,\s*반복\s*([^,)]+?))?\)\s*$/);
+      let at = null, repeat = null;
+      if (meta) { text = text.slice(0, meta.index); created = meta[1]; due = meta[2] || null; done = meta[3] || null; order = meta[4] ? +meta[4] : null; if (meta[5]) at = { date: meta[5], slot: meta[6] }; if (meta[7]) repeat = meta[7].trim(); }
       const pm = text.match(/^\((A|B|C|언젠가)\)\s*/i);
       if (pm) { priority = { a: 'A', b: 'B', c: 'C' }[pm[1].toLowerCase()] || 'Z'; text = text.slice(pm[0].length); }
       created ||= `${year}-03-01`;
@@ -677,6 +692,7 @@ export function parse(year, files, makeId) {
       if (priority) t.priority = priority;
       if (order != null) t.order = order;
       if (at) t.at = at;
+      if (repeat) t.repeat = repeat;
       data.tasks.push(t);
       last = t;
     }

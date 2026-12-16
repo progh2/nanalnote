@@ -161,3 +161,20 @@ test('학급요록 명단: 자퇴·전출·퇴학한 학생은 빼고, 적힌 �
   assert.deepEqual(names('2026-04-15'), ['가나다', '라마바', '사아자', '차카타']);
   assert.deepEqual(names('2026-07-01'), ['가나다', '사아자', '차카타']); // 전출 빠짐, 자퇴는 적힌 내용이 있어 남음, 휴학은 남음
 });
+
+test('반복 업무: 완료하면 다음 날짜에 새로, 완료 취소하면 되돌리기', async () => {
+  const s = new Store(new LocalBackend());
+  await s.load(2026);
+  const t = { id: 'n_r', text: '자격증 공부 1시간', created: '2026-12-14', doneDate: null, repeat: '매주 월·수·금' };
+  s.work.tasks.push(t);
+  s.setTaskDone(t, '2026-12-14');
+  const n = s.work.tasks.find((x) => x !== t && x.text === t.text);
+  assert.equal(n.created, '2026-12-16');
+  assert.equal(n.repeat, '매주 월·수·금');
+  assert.equal(t.repeat, undefined);
+  assert.equal(s.visibleTasks('2026-12-15').filter((x) => x.text === t.text).length, 0); // 화요일: 월요일에 끝냈고 다음 것은 수요일부터
+  assert.equal(s.visibleTasks('2026-12-16').filter((x) => x.text === t.text).length, 1);
+  s.setTaskDone(t, null);
+  assert.equal(s.work.tasks.filter((x) => x.text === t.text).length, 1);
+  assert.equal(t.repeat, '매주 월·수·금');
+});

@@ -10,6 +10,7 @@ import { openContest } from './contests.js';
 import { mentionInline } from './mentions.js';
 import { aggregate, allergySummary } from '../lib/body.js';
 import { healthSummary, hm } from '../lib/shealth.js';
+import { studyDays, streak, weekGrid, upcomingGoals, daysLeft, ddayText } from '../lib/goals.js';
 import { importHealth, filesFromPicked, filesFromBackend, importMessage } from '../lib/healthimport.js';
 import { bodyMap } from './bodymap.js';
 
@@ -306,6 +307,34 @@ function healthImportButtons(app) {
   return btns;
 }
 
+/** 공부 달력(잔디): 공부한 것을 쓴 날 + 목표 #태그 업무를 끝낸 날 */
+function studyCalendar(app, st) {
+  const { store } = app;
+  const goals = store.settings.goals || [];
+  const t = today();
+  // 기간이 짧으면 최근 20주를 보여 줘서 흐름이 보이게
+  const start = st.start < addDays(st.end, -139) ? st.start : addDays(st.end, -139);
+  const days = studyDays(store.work, goals, start, st.end);
+  const inRange = [...days.keys()].filter((d) => d >= st.start && d <= st.end).length;
+  if (!days.size && !goals.length) return null;
+  const cols = weekGrid(start, st.end);
+  const level = (n) => (n >= 3 ? 3 : n);
+  const grid = h('div.study-grid', { role: 'img', 'aria-label': '공부한 날 달력' }, cols.map((col) => h('div.study-col', col.map((d) => {
+    if (!d) return h('span.study-cell.blank');
+    const x = days.get(d);
+    return h(`span.study-cell.l${x ? level(x.n) : 0}${d === t ? '.today' : ''}`, { title: `${d}${x ? ` · ${x.items.join(' / ').slice(0, 120)}` : ' · 기록 없음'}` });
+  }))));
+  const up = upcomingGoals(goals, t);
+  const s = streak(days, t);
+  return h('div.study-cal',
+    h('div.study-head', h('strong', '📚 공부 달력'),
+      h('span.muted.small', ` 이 기간 ${inRange}일 · 연속 ${s}일`),
+      ...up.slice(0, 3).map((g) => h('span.goal-chip.small', `🎯 ${g.title} ${ddayText(daysLeft(g.date, t))}`))),
+    grid,
+    h('p.muted.small', goals.some((g) => g.tag) ? `하루 돌아보기 "공부한 것"을 쓴 날과 #${goals.filter((g) => g.tag).map((g) => g.tag).join(', #')} 업무를 끝낸 날이 칠해져요. 진할수록 많이 한 날이에요.`
+      : '하루 돌아보기 "공부한 것"을 쓴 날이 칠해져요. 설정 > D-day 목표에 #태그를 넣으면 그 태그 업무를 끝낸 날도 칠해져요.'));
+}
+
 /** 삼성헬스 평균 한 줄 */
 function healthStats(rows) {
   const sh = rows.map((r) => r.sh).filter(Boolean);
@@ -397,6 +426,7 @@ function reflect(app) {
       healthStats(rows),
       h('div.reflect-legend', h('span.lg.body', '몸'), h('span.lg.mind', '마음')),
       reflectChart(rows, st.start, st.end),
+      studyCalendar(app, st),
       healthCharts(rows, st),
       allergyReport(app, rows, st),
       rows.length ? h('div.records-wrap', h('table.grid.reflect-table',

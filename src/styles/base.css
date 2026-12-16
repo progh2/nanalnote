@@ -1007,3 +1007,29 @@ table.lessons tr.drop-on td { background: var(--highlight) !important; }
 .cert-view img { max-width: 100%; max-height: 70vh; border: 1px solid var(--border); border-radius: 6px; }
 .activity-list .cert-thumbs { margin-top: 4px; }
 .install-row { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; } .install-row .label-text { font-weight: 600; font-size: calc(13px * var(--fs, 1)); }
+.task-row > .task-repeat { flex: none; padding: 2px 5px; font-size: calc(12px * var(--fs, 1)); white-space: nowrap; }
+.task-repeat:not(.on) { opacity: .2; }
+.task-repeat.on { color: var(--primary); font-weight: 700; }
+@media (hover: hover) { .task-row:not(:hover) > .task-repeat:not(.on) { display: none; } .task-row:hover > .task-repeat { opacity: 1; } }
+.repeat-pick { display: flex; flex-direction: column; gap: 8px; }
+.repeat-days { display: inline-flex; gap: 4px; margin-left: 8px; flex-wrap: wrap; }
+.repeat-days .chip-btn { padding: 3px 9px; }
+.nb-goals { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; margin-bottom: -6px; }
+.nb-goals:empty { display: none; }
+.goal-chip { border: 1px solid var(--border); background: var(--surface); border-radius: 999px; padding: 3px 10px; font-size: calc(12.5px * var(--fs, 1)); color: var(--text); cursor: pointer; min-height: 0; }
+.goal-chip strong { color: var(--primary); }
+.goal-chip.soon strong { color: var(--danger); }
+.goal-chip.small { cursor: default; font-size: calc(11.5px * var(--fs, 1)); padding: 1px 8px; }
+.goal-list { display: flex; flex-direction: column; gap: 6px; }
+.goal-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.goal-row input:first-child { flex: 1 1 12em; min-width: 0; }
+.study-cal { margin: 0 0 14px; }
+.study-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 6px; }
+.study-grid { display: flex; gap: 3px; overflow-x: auto; padding-bottom: 4px; }
+.study-col { display: flex; flex-direction: column; gap: 3px; }
+.study-cell { width: 13px; height: 13px; border-radius: 3px; background: var(--surface-2); outline: 1px solid var(--border); outline-offset: -1px; }
+.study-cell.blank { background: transparent; outline: none; }
+.study-cell.l1 { background: #9be9a8; outline: none; }
+.study-cell.l2 { background: #40c463; outline: none; }
+.study-cell.l3 { background: #216e39; outline: none; }
+.study-cell.today { outline: 2px solid var(--primary); outline-offset: 0; }

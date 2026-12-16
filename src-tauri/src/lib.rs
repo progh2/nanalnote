@@ -71,8 +71,12 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_process::init())
         .invoke_handler(tauri::generate_handler![app_paths])
         .setup(|app| {
+            // 자동 업데이트: GitHub 릴리스의 latest.json 을 보고, 서명이 맞는 새 버전만 설치 (확인·설치는 웹 화면 src/lib/updater.js)
+            #[cfg(desktop)]
+            app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
             let paths = compute_paths(app.handle());
             let mut builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("나날노트")

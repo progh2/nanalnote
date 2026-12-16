@@ -1,6 +1,6 @@
 [package]
 name = "nanalnote"
-version = "1.0.0"
+version = "1.1.0"
 description = "나날노트 - 나날이 쓰는 교사수첩"
 authors = ["progh2"]
 license = ""
@@ -22,6 +22,10 @@ tauri = { version = "2.12.6" }
 tauri-plugin-fs = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
+tauri-plugin-process = "2"
+
+[target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
+tauri-plugin-updater = "2"
 
 [profile.release]
 codegen-units = 1

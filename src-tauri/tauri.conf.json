@@ -2,7 +2,7 @@
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "나날노트",
   "mainBinaryName": "nanalnote",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "identifier": "io.github.progh2.nanalnote",
   "build": {
     "frontendDist": "../dist",
@@ -51,6 +51,18 @@
     "linux": {
       "deb": {
         "depends": []
+      }
+    },
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDcxNjMwRERFNDRCQkRBNzMKUldSejJydEUzZzFqY2ZCWDJXRUw0bUROWmdwTUprd0MvWlNvYjhLS0xiNzhBT3gvSlVyQW9xdFIK",
+      "endpoints": [
+        "https://github.com/progh2/nanalnote/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
       }
     }
   }

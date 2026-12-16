@@ -8,6 +8,7 @@ import { bellOf, periodList, periodLabel } from './lib/bell.js';
 import { normPerson, sortPeople, mentionedStudentUids, setCohortBase } from './lib/people.js';
 import { tagEntries, tagCounts } from './lib/tags.js';
 import { normKind } from './lib/contests.js';
+import { nextOccurrence } from './lib/repeat.js';
 
 export const COLLECTIONS = ['settings', 'students', 'schedule', 'days', 'lessons', 'tasks', 'attendance', 'counsel', 'records', 'trips', 'notes', 'docs', 'people', 'tagcards', 'contests', 'relations', 'health'];
 
@@ -250,6 +251,30 @@ export class Store {
     let d = this.day(date);
     if (!d) { d = { id: newId(), date }; this.work.days.push(d); }
     if (value === '' || value == null || value === 0) delete d[key]; else d[key] = value;
+    this.markDirty();
+  }
+
+  /**
+   * 업무 완료·취소. 반복 업무를 완료하면 다음 반복 날짜에 같은 업무를 새로 만들고 반복 설정을 그쪽으로 옮긴다.
+   * 같은 자리에서 완료를 취소하면(새 업무를 아직 손대지 않았으면) 새로 만든 것을 지우고 되돌린다.
+   */
+  setTaskDone(t, date) {
+    t.doneDate = date || null;
+    if (date && t.repeat && !t._next) {
+      const at = nextOccurrence(t.repeat, date);
+      if (at) {
+        const n = { id: newId(), text: t.text, created: at, doneDate: null, repeat: t.repeat, ...(t.priority ? { priority: t.priority } : {}), ...(t.due ? { due: at } : {}) };
+        this.work.tasks.push(n);
+        t._next = n.id;
+        t._repeat = t.repeat;
+        delete t.repeat;
+      }
+    } else if (!date && t._next) {
+      const n = this.work.tasks.find((x) => x.id === t._next || x.id === this.currentId?.(t._next));
+      if (n && !n.doneDate && !n.result && n.text === t.text) this.work.tasks = this.work.tasks.filter((x) => x !== n);
+      t.repeat = t._repeat;
+      delete t._next; delete t._repeat;
+    }
     this.markDirty();
   }
 

@@ -20,6 +20,7 @@ import { openSearch } from './views/search.js';
 import { imageFromTransfer } from './lib/photos.js';
 import { autoImportHealth, importMessage } from './lib/healthimport.js';
 import { fixDoubleSpacing } from './lib/paste.js';
+import { setupPWA } from './lib/pwa.js';
 import { renderContests } from './views/contests.js';
 import { renderAbout } from './views/about.js';
 import { APP_NAME, APP_SUB } from './brand.js';
@@ -317,6 +318,7 @@ async function start() {
   app.config = loadConfig();
   // 노션 저장소는 더 이상 지원하지 않는다 → 이 브라우저(로컬)로
   if (app.config.backend === 'notion') { const { url, key, ...rest } = app.config; app.config = rest; app.saveConfig({ backend: 'local' }); app.notionRemoved = true; }
+  setupPWA(); // 웹: 서비스 워커·설치 (데스크톱 앱에서는 아무것도 안 함)
   // 데스크톱 앱: 처음에는 "이 컴퓨터 폴더" 저장소 (포터블은 USB 안 나날노트자료 폴더)
   if (isDesktop()) {
     installDesktopHooks();

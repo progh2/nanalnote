@@ -1006,3 +1006,4 @@ table.lessons tr.drop-on td { background: var(--highlight) !important; }
 .cert-view { display: grid; place-items: center; }
 .cert-view img { max-width: 100%; max-height: 70vh; border: 1px solid var(--border); border-radius: 6px; }
 .activity-list .cert-thumbs { margin-top: 4px; }
+.install-row { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; } .install-row .label-text { font-weight: 600; font-size: calc(13px * var(--fs, 1)); }

@@ -6,6 +6,7 @@ import { isDesktop, pickFolder, PORTABLE_FOLDER } from '../lib/desktop.js';
 import { COLLECTIONS } from '../store.js';
 import { THEMES } from '../themes.js';
 import { FORMATS, exportFormat, setExportFormat } from '../lib/export.js';
+import { canInstall, isInstalled, isIOS, promptInstall, onInstallChange } from '../lib/pwa.js';
 import { ttCell, courseOf } from '../store.js';
 import { openStudentImport, readTable, TABLE_ACCEPT } from './import.js';
 import { xlsxBlob } from '../lib/xlsx.js';
@@ -134,6 +135,7 @@ function displayCard(app) {
       h('label', '교원정보 (상단 표시 문구)', info),
       h('label', '학교급', level),
       h('label.check', showMod, ' 최종수정일시를 교사수첩 하단과 인쇄물에 표시'),
+      isDesktop() ? null : installRow(app),
       h('label', '내려받기 형식 (이 기기)', h('div.row', { style: { margin: 0 } },
         Object.entries(FORMATS).map(([v, l]) => h(`button.small${exportFormat() === v ? '.active-size' : ''}`, {
           onclick: () => { setExportFormat(v); app.render(); },
@@ -159,6 +161,20 @@ function displayCard(app) {
       store.updateSettings(patch);
       await app.save();
     } }, '적용')));
+}
+
+/** 홈 화면에 앱처럼 설치 (PWA) */
+function installRow(app) {
+  const box = h('div.install-row');
+  const draw = () => fill(box,
+    h('span.label-text', '앱처럼 설치 (이 기기)'),
+    isInstalled() ? h('span.muted.small', '✓ 앱으로 실행 중이에요')
+      : canInstall() ? h('button.small', { onclick: async () => { await promptInstall(); draw(); } }, '📲 홈 화면·바탕화면에 설치')
+      : isIOS() ? h('span.muted.small', '사파리 아래쪽 공유(⬆) 단추 → "홈 화면에 추가"를 누르세요')
+      : h('span.muted.small', '브라우저 메뉴(⋮)의 "앱 설치" 또는 "홈 화면에 추가"로 설치할 수 있어요'));
+  draw();
+  const off = onInstallChange(() => { if (!box.isConnected) off(); else draw(); });
+  return box;
 }
 
 /** 일과 시간(시정표) + 기본 시간표 */

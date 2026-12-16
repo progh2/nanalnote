@@ -221,3 +221,12 @@ test('대회·활동: 예전 종류(대회·공모전 따로)는 하나로', () 
   const back = parse(2026, files, mk);
   assert.deepEqual(back.contests.map((c) => c.kind), ['대회·공모전', '대회·공모전', '프로그램']);
 });
+
+test('드롭박스 캐시는 계정(account_id)마다 따로', () => {
+  const d = new DropboxBackend();
+  d.session = { accessToken: 'x', accountId: 'dbid:AAA' };
+  d.writeCache({ '/2026학년도/설정.md': { rev: '1', text: 'A 계정' } });
+  assert.equal(d.readCache()['/2026학년도/설정.md'].text, 'A 계정');
+  d.session = { accessToken: 'y', accountId: 'dbid:BBB' }; // 같은 메일의 다른 계정
+  assert.equal(d.readCache()['/2026학년도/설정.md'], undefined);
+});

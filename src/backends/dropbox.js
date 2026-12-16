@@ -217,11 +217,16 @@ export class DropboxBackend {
     return j; // metadata (rev)
   }
 
+  // 받아 둔 파일 캐시는 드롭박스 계정(account_id)마다 따로: 같은 메일로 여러 계정·워크스페이스를 쓸 수 있으므로
+  // 다른 계정으로 로그인하면 이전 계정의 캐시는 쓰지 않는다 (메일 주소는 계정 구분에 쓰지 않는다)
   readCache() {
-    if (isPublicMode()) return memCache;
-    try { return JSON.parse(sget(CACHE_KEY) || '{}'); } catch { return {}; }
+    const acc = this.session?.accountId || '';
+    const c = isPublicMode() ? memCache : (() => { try { return JSON.parse(sget(CACHE_KEY) || '{}'); } catch { return {}; } })();
+    if (!c || (c.__account || '') !== acc) return { __account: acc };
+    return c;
   }
   writeCache(cache) {
+    cache.__account = this.session?.accountId || '';
     if (isPublicMode()) { memCache = cache; return; }
     try { sset(CACHE_KEY, JSON.stringify(cache)); } catch { sdel(CACHE_KEY); }
   }
